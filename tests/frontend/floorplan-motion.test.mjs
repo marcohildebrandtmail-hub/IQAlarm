@@ -52,7 +52,9 @@ test("armed floorplan follows level evidence beyond sensor recent time and fades
 });
 
 test("armed interior movement and person labels use the original trigger role",()=>{
-  assert.match(display(timedPanel({role:"perimeter_camera"}),200).label,/Person/);
+  const person=display(timedPanel({role:"perimeter_camera"}),200);
+  assert.match(person.label,/Person/);
+  assert.equal(person.color,"#ef4444");
   const motion=display(timedPanel({role:"interior_motion"}),200);
   assert.match(motion.label,/Bewegung/);
   assert.equal(motion.color,"#ef4444");
@@ -273,6 +275,7 @@ test("camera detection and outdoor motion remain separate simultaneous reports",
 test("a person detection does not invent a motion sensor report",()=>{
   const result=display(perimeter(true,false),200);
   assert.match(result.label,/Person/);assert.doesNotMatch(result.label,/Bewegung/);
+  assert.equal(result.color,"#ef4444");
 });
 
 test("stale or unavailable perimeter states and isolated sensors do not appear active",()=>{
