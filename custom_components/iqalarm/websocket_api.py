@@ -257,6 +257,12 @@ async def ws_crud(hass, connection, msg) -> None:
                 for plan in data["floorplans"].values():
                     plan["zones"].pop(key, None)
                     plan.get("labels", {}).pop(key, None)
+                    if "room_zones" in plan:
+                        plan["room_zones"] = {
+                            zone_id: zone
+                            for zone_id, zone in plan["room_zones"].items()
+                            if zone.get("room_id") != key
+                        }
                 for profile in data["profiles"].values():
                     profile["confirmation_paths"] = [
                         path for path in profile.get("confirmation_paths", []) if key not in path
@@ -296,8 +302,10 @@ async def ws_crud(hass, connection, msg) -> None:
                             value for value in profile["sensor_ids"] if value not in removed
                         ]
                 prune_rule_sources(data, removed)
+                prune_room_zone_sensors(data, removed)
             if collection == "sensors":
                 prune_rule_sources(data, {key})
+                prune_room_zone_sensors(data, {key})
             if collection == "rooms":
                 for rule in (data.get("rules") or {}).values():
                     if rule.get("room_ids") is not None:
@@ -346,6 +354,13 @@ def prune_rule_sources(data, removed):
             condition["sensor_ids"] = [s for s in condition["sensor_ids"] if s not in removed]
             if not condition["roles"] and len(condition["sensor_ids"]) < condition["count"]:
                 rule["enabled"] = False
+
+
+def prune_room_zone_sensors(data, removed):
+    for plan in data.get("floorplans", {}).values():
+        for zone in plan.get("room_zones", {}).values():
+            if "sensor_ids" in zone:
+                zone["sensor_ids"] = [s for s in zone["sensor_ids"] if s not in removed]
 
 
 @websocket_api.websocket_command(

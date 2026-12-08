@@ -2,7 +2,7 @@
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function key(node) {
   if(node.nodeType!==1)return "";
-  for(const name of ["id","data-live-key","data-plan-id","data-room","data-rule-grade","data-sensor-state-id"]){
+  for(const name of ["id","data-live-key","data-plan-id","data-room","data-room-zone","data-rule-grade","data-sensor-state-id"]){
     if(node.hasAttribute(name))return `${node.nodeName}:${name}:${node.getAttribute(name)}:${node.hasAttribute("data-label-room")}`;
   }
   return "";

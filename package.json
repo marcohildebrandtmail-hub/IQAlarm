@@ -1,6 +1,6 @@
 {
   "name": "iqalarm-panel-tests",
-  "version": "2.16.6",
+  "version": "2.17.0",
   "private": true,
   "type": "module",
   "scripts": {

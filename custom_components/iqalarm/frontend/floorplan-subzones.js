@@ -1,0 +1,257 @@
+/* Purely visual sub-zones inside rooms on a floorplan; never affects alarm logic. */
+import {roomVisualCenter} from "./floorplan-rooms.js?v=2.17.0";
+
+const FLOORPLAN_MOTION_HOLD_SECONDS = 15;
+const RECOGNITION_FADE_SECONDS = 1.5;
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+
+export const SUBZONE_VIEW_CSS = `
+.plan-wrap .room-subzone-live{pointer-events:none}
+.plan-wrap .room-subzone-edit{cursor:pointer}
+.plan-wrap .room-subzone-edit polygon{fill:#a855f730;stroke:#c084fc;stroke-width:2;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+.plan-wrap .room-subzone-edit.selected polygon{fill:#38bdf844;stroke:#38bdf8;stroke-width:3;stroke-dasharray:none}
+.plan-wrap .room-subzone-edit text{fill:#f8fafc;stroke:#07101d;stroke-width:3px;font-weight:700;pointer-events:none}
+`;
+
+export const SUBZONE_EDITOR_CSS = `
+.plan-room-zones{margin-top:14px;padding:14px;border:1px solid var(--iq-border);border-radius:12px}
+.plan-room-zones summary{cursor:pointer;font-weight:650}
+.subzone-sensors{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-top:8px}
+`;
+
+export function planRoomZones(plan, roomId = null) {
+  const entries = Object.values(plan?.room_zones || {}).filter(
+    zone => zone && Array.isArray(zone.points) && zone.points.length >= 3 && (!roomId || zone.room_id === roomId)
+  );
+  return entries.sort((a, b) => (a.room_id || "").localeCompare(b.room_id || "", "de") || (a.name || "").localeCompare(b.name || "", "de"));
+}
+
+function setSeverity(map, id, severity) {
+  if (!id || !severity) return;
+  if (map.get(id) === "alert") return;
+  map.set(id, severity);
+}
+
+function collectRecognition(recognition) {
+  const severities = new Map();
+  let hasUnzonedAlert = false;
+  let hasUnzonedWarn = false;
+  const hasConfirmedAlarm = Boolean(recognition?.confirmed);
+  for (const source of recognition?.sources || []) {
+    const severity = ["interior_motion", "interior_mmwave", "perimeter_camera"].includes(source.role) ? "alert" : "warn";
+    if (source.entity_id) setSeverity(severities, source.entity_id, severity);
+    else if (severity === "alert") hasUnzonedAlert = true;
+    else hasUnzonedWarn = true;
+  }
+  if (recognition?.faults) hasUnzonedWarn = true;
+  return {severities, hasUnzonedAlert, hasUnzonedWarn, hasConfirmedAlarm};
+}
+
+function collectLiveRoomSensors(panel, room, now) {
+  const status = panel.data.status?.rooms?.[room] || {};
+  const isArmed = Boolean(panel.data.status?.active);
+  const settings = panel.data.config?.settings || {};
+  const showMotion = isArmed || (settings.floorplan_disarmed_motion ?? true);
+  const showContact = isArmed || (settings.floorplan_disarmed_contacts ?? true);
+  const showLock = isArmed || (settings.floorplan_disarmed_locks ?? false);
+  const showCamera = isArmed || (settings.floorplan_disarmed_cameras ?? true);
+  const sensors = panel._displaySensors();
+  const roomSensors = sensors.filter(s => s.room_id === room);
+  const frontSensors = sensors.filter(s => s.front_of?.includes(room));
+  const allSensors = [...roomSensors, ...frontSensors];
+  const raw = panel.data.status?.raw || {};
+  const severities = new Map();
+
+  if (showCamera) {
+    const activePerimeterIds = (status.persons || []).concat(
+      allSensors.filter(s => (s.role === "perimeter_camera" || s.role === "perimeter_sensor") && raw[s.entity_id] === true).map(s => s.entity_id)
+    );
+    for (const id of new Set(activePerimeterIds)) {
+      const s = panel._sensorRecord(id);
+      if (!s || s.enabled === false || raw[s.entity_id] !== true) continue;
+      setSeverity(severities, id, s.role === "perimeter_camera" ? "alert" : "warn");
+    }
+  }
+
+  if (showContact) {
+    for (const id of status.open || []) {
+      const s = panel._sensorRecord(id);
+      if (s ? s.role === "entry_contact" : !id.startsWith("lock.")) setSeverity(severities, id, "warn");
+    }
+  }
+
+  if (showLock) {
+    for (const id of status.open || []) {
+      const s = panel._sensorRecord(id);
+      if (s ? s.role === "lock_contact" : id.startsWith("lock.")) setSeverity(severities, id, "warn");
+    }
+  }
+
+  if (showMotion) {
+    for (const id of status.motion || []) setSeverity(severities, id, "alert");
+    for (const s of roomSensors) {
+      if (
+        !panel.data.status.robot_paused_sensors?.includes(s.entity_id) &&
+        !["change", "press"].includes(s.activation_mode) &&
+        ["interior_motion", "interior_mmwave"].includes(s.role) &&
+        raw[s.entity_id] === false &&
+        panel._activityAge(s.entity_id, now) < FLOORPLAN_MOTION_HOLD_SECONDS
+      ) {
+        setSeverity(severities, s.entity_id, "alert");
+      }
+    }
+  }
+
+  for (const id of status.quarantined || []) setSeverity(severities, id, "warn");
+
+  return {
+    severities,
+    hasUnzonedAlert: false,
+    hasUnzonedWarn: false,
+    hasConfirmedAlarm: Boolean(status.confirmed && isArmed),
+  };
+}
+
+function zoneSeverity(zone, severities) {
+  let result = null;
+  for (const sensorId of zone.sensor_ids || []) {
+    const sev = severities.get(sensorId);
+    if (sev === "alert") return "alert";
+    if (sev === "warn") result = "warn";
+  }
+  return result;
+}
+
+function unzonedRoomSeverity(activity, zonedIds) {
+  if (activity.hasConfirmedAlarm || activity.hasUnzonedAlert) return "alert";
+  let warn = activity.hasUnzonedWarn;
+  for (const [id, sev] of activity.severities.entries()) {
+    if (zonedIds.has(id)) continue;
+    if (sev === "alert") return "alert";
+    if (sev === "warn") warn = true;
+  }
+  return warn ? "warn" : null;
+}
+
+export function evaluateRoomZones(panel, plan, room, now, presentation) {
+  const zones = planRoomZones(plan, room);
+  if (!zones.length) return {roomPresentation: presentation, zoneStates: []};
+
+  const status = panel.data.status?.rooms?.[room] || {};
+  const isArmed = Boolean(panel.data.status?.active);
+  const settings = panel.data.config?.settings || {};
+  const timed = isArmed && Object.hasOwn(status, "recognitions");
+  const recognition = timed ? panel._armedRoomRecognition(room, now) : null;
+  const remaining = recognition?.expires_at == null ? null : Math.max(0, recognition.expires_at - now - (panel._displayClockOffset || 0));
+  const fading = Boolean(timed && remaining !== null && remaining <= RECOGNITION_FADE_SECONDS);
+  const activity = timed ? collectRecognition(recognition) : collectLiveRoomSensors(panel, room, now);
+  const fallbackActivity = fading ? collectRecognition(panel._armedRoomRecognition(room, now + remaining + 0.00001)) : null;
+  const allowAnim = isArmed ? (settings.floorplan_armed_animation ?? true) : (settings.floorplan_disarmed_animation ?? false);
+  const zonedIds = new Set(zones.flatMap(zone => zone.sensor_ids || []));
+
+  const zoneStates = zones.map(zone => {
+    const currentSev = zoneSeverity(zone, activity.severities);
+    const nextSev = fading ? zoneSeverity(zone, fallbackActivity.severities) : currentSev;
+    const effectiveSev = fading ? nextSev : currentSev;
+    const visible = Boolean(effectiveSev);
+    const color = (effectiveSev || currentSev) === "warn" ? "#f59e0b" : "#ef4444";
+    const animClass = visible && !fading && allowAnim ? " anim-pulse" : "";
+    const fadeSeconds = timed ? (fading ? remaining : currentSev ? RECOGNITION_FADE_SECONDS : 0) : RECOGNITION_FADE_SECONDS;
+    return {zone, visible, color, animClass, fadeSeconds};
+  });
+
+  const roomCurrentSev = unzonedRoomSeverity(activity, zonedIds);
+  const roomNextSev = fading ? unzonedRoomSeverity(fallbackActivity, zonedIds) : roomCurrentSev;
+  const roomColor = (fading ? roomNextSev : roomCurrentSev) === "alert"
+    ? "#ef4444"
+    : (fading ? roomNextSev : roomCurrentSev) === "warn"
+      ? "#f59e0b"
+      : "#14b8a6";
+  const roomHasBreach = roomCurrentSev === "alert";
+  const roomActiveAlert = Boolean(roomCurrentSev);
+  const roomAnimClass = roomActiveAlert && !fading && allowAnim ? " anim-pulse" : "";
+  const roomPresentation = {
+    ...presentation,
+    hasBreach: roomHasBreach,
+    activeAlert: roomActiveAlert,
+    animClass: roomAnimClass,
+    color: roomColor,
+    fillId: roomHasBreach ? "alert" : roomActiveAlert ? "warn" : "ok",
+  };
+
+  return {roomPresentation, zoneStates};
+}
+
+export function roomZoneLiveSVG(plan, zone, state) {
+  const width = plan.width || 1000, height = plan.height || 600;
+  const ptsAttr = zone.points.map(([x, y]) => `${Math.round(x * width * 10) / 10},${Math.round(y * height * 10) / 10}`).join(" ");
+  const glowFill = state.visible ? ".32" : "0";
+  const glowStroke = state.visible ? ".36" : "0";
+  const mainFill = state.visible ? ".24" : "0";
+  const mainStroke = state.visible ? ".95" : "0";
+  return `<g data-room-zone="${esc(zone.id)}" data-zone-room="${esc(zone.room_id)}" class="room-subzone-live" style="--room-fade-duration:${state.fadeSeconds ?? 1.5}s"><polygon class="room-glow room-subzone-glow${state.animClass}" points="${ptsAttr}" fill="${state.color}" fill-opacity="${glowFill}" stroke="${state.color}" stroke-width="${state.visible ? 7 : 0}" stroke-opacity="${glowStroke}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon class="room-subzone-fill" points="${ptsAttr}" fill="${state.color}" fill-opacity="${mainFill}" stroke="${state.color}" stroke-width="2.5" stroke-opacity="${mainStroke}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></g>`;
+}
+
+export function roomZoneEditorSVG(plan, panel, scale = 1) {
+  const zones = planRoomZones(plan);
+  if (!zones.length) return "";
+  const width = plan.width || 1000;
+  const height = plan.height || 600;
+  const fontSize = Math.max(10, Math.min(18, Math.max(width, height) * scale * 0.016));
+  return zones.map(zone => {
+    const selected = panel._subZoneId === zone.id;
+    const ptsAttr = zone.points.map(([x, y]) => `${Math.round(x * width * 10) / 10},${Math.round(y * height * 10) / 10}`).join(" ");
+    const center = roomVisualCenter(zone.points);
+    const cx = Math.round(center[0] * width * 10) / 10;
+    const cy = Math.round(center[1] * height * 10) / 10;
+    return `<g data-room-zone-edit="${esc(zone.id)}" class="room-subzone-edit${selected ? " selected" : ""}" role="button" tabindex="0" aria-label="Raumzone ${esc(zone.name)} bearbeiten"><polygon points="${ptsAttr}"/><text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="${Math.round(fontSize * 10) / 10}">${esc(zone.name)}</text></g>`;
+  }).join("");
+}
+
+export function roomZoneEditor(panel, plan) {
+  const rooms = panel.data.config.rooms || {};
+  const planRoomIds = Object.keys(plan.zones || {}).filter(id => rooms[id]);
+  const availableRooms = (planRoomIds.length ? planRoomIds.map(id => rooms[id]) : Object.values(rooms))
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name, "de"));
+  const zones = planRoomZones(plan);
+  const activeRoom = panel._subZoneRoom && rooms[panel._subZoneRoom] ? panel._subZoneRoom : (availableRooms[0]?.id || "");
+  const sensors = activeRoom ? panel._orderedSensors(activeRoom) : [];
+  const selectedSensors = new Set(panel._subZoneSensors || []);
+  const points = panel._subZonePoints || [];
+  const editing = Boolean(panel._subZoneId && plan.room_zones?.[panel._subZoneId]);
+
+  const editorControls = panel._roomZoneMode ? `
+    <div class="form-grid" style="margin-top:14px">
+      <label class="field">Raum
+        <select id="subzone-room" data-config>
+          ${availableRooms.map(r => `<option value="${esc(r.id)}"${r.id === activeRoom ? " selected" : ""}>${esc(r.name)}</option>`).join("") || '<option value="">Kein Raum vorhanden</option>'}
+        </select>
+      </label>
+      <label class="field">Zonenname
+        <input id="subzone-name" maxlength="100" value="${esc(panel._subZoneName || "")}" placeholder="z. B. Bett links" data-config>
+      </label>
+      <div class="wide">
+        <strong>Sensoren dieser Zone</strong>
+        ${sensors.length ? `<div class="subzone-sensors">${sensors.map(s => `<label class="check"><input type="checkbox" data-subzone-sensor value="${esc(s.entity_id)}"${selectedSensors.has(s.entity_id) ? " checked" : ""} data-config><span>${esc(s.name || s.entity_id)}</span></label>`).join("")}</div>` : "<p>Diesem Raum sind noch keine Sensoren zugeordnet.</p>"}
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button type="button" class="primary" data-command="room-zone-save" data-config>${editing ? "Zone aktualisieren" : "Zone speichern"}</button>
+      <button type="button" data-command="room-zone-undo" data-config ${!points.length ? "disabled" : ""}>Letzter Punkt zurück</button>
+      <button type="button" data-command="room-zone-clear" data-config ${!points.length ? "disabled" : ""}>Neu zeichnen</button>
+      ${editing ? `<button type="button" data-command="room-zone-new" data-config>Neue Zone</button><button type="button" class="danger" data-command="room-zone-delete" data-id="${esc(panel._subZoneId)}" data-config>Zone löschen</button>` : ""}
+      <span class="muted" id="subzone-points-status">${points.length < 3 ? `Eckpunkte im Grundriss anklicken (${points.length}/3)` : `${points.length} Eckpunkte gesetzt`}</span>
+    </div>
+  ` : "";
+
+  const listHtml = zones.length
+    ? zones.map(zone => {
+      const roomName = rooms[zone.room_id]?.name || zone.room_id;
+      const count = (zone.sensor_ids || []).length;
+      return `<div class="row between"><span><strong>${esc(roomName)}</strong> · ${esc(zone.name)} <span class="muted">(${count} ${count === 1 ? "Sensor" : "Sensoren"})</span></span><div class="row"><button type="button" class="small" data-command="room-zone-edit" data-id="${esc(zone.id)}" data-config>Bearbeiten</button><button type="button" class="small danger" data-command="room-zone-delete" data-id="${esc(zone.id)}" data-config>Entfernen</button></div></div>`;
+    }).join("")
+    : "<p>Noch keine Raumzonen angelegt.</p>";
+
+  return `<details class="plan-room-zones"${panel._roomZoneMode ? " open" : ""}><summary>Raumzonen · ${zones.length}</summary><p>Optische Teilbereiche innerhalb eines Raums für den Live-Grundriss. Raumzonen greifen nicht in die Alarmlogik ein.</p><div class="row" style="margin-top:12px"><button type="button" class="${panel._roomZoneMode ? "primary" : ""}" data-command="room-zone-mode" aria-pressed="${Boolean(panel._roomZoneMode)}" data-config>${panel._roomZoneMode ? "Raumzonen beenden" : "Raumzonen bearbeiten"}</button></div>${editorControls}<div class="checks" style="margin-top:14px">${listHtml}</div></details>`;
+}

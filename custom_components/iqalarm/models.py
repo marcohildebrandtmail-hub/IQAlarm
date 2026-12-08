@@ -719,6 +719,48 @@ def default_stages() -> list[AlarmStage]:
     ]
 
 
+def _validate_polygon(points: Any) -> None:
+    if not isinstance(points, list) or not 3 <= len(points) <= 64:
+        raise ValueError("Ein Bereich benötigt 3 bis 64 Eckpunkte")
+    for point in points:
+        if not isinstance(point, list) or len(point) != 2:
+            raise ValueError("Ungültiger Eckpunkt")
+        for coordinate in point:
+            number(coordinate, 0, 1, "Eckpunkt")
+    area = sum(
+        a[0] * b[1] - b[0] * a[1]
+        for a, b in zip(points, points[1:] + points[:1], strict=True)
+    )
+    if abs(area) < 0.00001:
+        raise ValueError("Bereich muss eine Fläche einschließen")
+
+
+@dataclass
+class RoomZone:
+    """Purely visual sub-area inside a room on a floorplan; never affects alarm logic."""
+
+    id: str
+    room_id: str
+    name: str
+    points: list[list[float]]
+    sensor_ids: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.id, str) or not ID_RE.fullmatch(self.id):
+            raise ValueError("Ungültige Zonen-ID")
+        text(self.room_id, "Raum-ID", 100)
+        text(self.name, "Zonenname", 100)
+        _validate_polygon(self.points)
+        if (
+            not isinstance(self.sensor_ids, list)
+            or len(self.sensor_ids) > 50
+            or len(set(self.sensor_ids)) != len(self.sensor_ids)
+        ):
+            raise ValueError("Ungültige Sensor-Zuordnung der Raumzone")
+        for sensor_id in self.sensor_ids:
+            entity(sensor_id, ALLOWED_SENSOR_DOMAINS)
+
+
 @dataclass
 class FloorPlan:
     id: str
@@ -729,6 +771,7 @@ class FloorPlan:
     zones: dict[str, list[list[float]]] = field(default_factory=dict)
     labels: dict[str, list[float]] = field(default_factory=dict)
     image_opacity: float = 0
+    room_zones: dict[str, RoomZone] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         number(self.image_opacity, 0, 1, "Originalbild-Deckkraft")
@@ -746,19 +789,7 @@ class FloorPlan:
             raise ValueError("Ungültige Grundrissbereiche")
         for room_id, points in self.zones.items():
             text(room_id, "Raum-ID", 100)
-            if not isinstance(points, list) or not 3 <= len(points) <= 64:
-                raise ValueError("Ein Bereich benötigt 3 bis 64 Eckpunkte")
-            for point in points:
-                if not isinstance(point, list) or len(point) != 2:
-                    raise ValueError("Ungültiger Eckpunkt")
-                for coordinate in point:
-                    number(coordinate, 0, 1, "Eckpunkt")
-            area = sum(
-                a[0] * b[1] - b[0] * a[1]
-                for a, b in zip(points, points[1:] + points[:1], strict=True)
-            )
-            if abs(area) < 0.00001:
-                raise ValueError("Bereich muss eine Fläche einschließen")
+            _validate_polygon(points)
         if not isinstance(self.labels, dict) or len(self.labels) > 250:
             raise ValueError("Ungültige Beschriftungspositionen")
         for room_id, point in self.labels.items():
@@ -767,6 +798,15 @@ class FloorPlan:
                 raise ValueError("Ungültige Beschriftungskoordinate")
             for coordinate in point:
                 number(coordinate, 0, 1, "Beschriftungskoordinate")
+        if not isinstance(self.room_zones, dict) or len(self.room_zones) > 500:
+            raise ValueError("Ungültige Raumzonen")
+        self.room_zones = {
+            key: construct(RoomZone, value) if isinstance(value, dict) else value
+            for key, value in self.room_zones.items()
+        }
+        for key, zone in self.room_zones.items():
+            if not isinstance(zone, RoomZone) or key != zone.id:
+                raise ValueError("Ungültige Raumzonen-Zuordnung")
 
 
 def default_profiles() -> dict[str, Profile]:
@@ -1265,16 +1305,28 @@ class Configuration:
             )
         if len(self.floorplans) > 20:
             raise ValueError("Maximal 20 Grundrisse erlaubt")
+        sensors = self.all_sensors()
         for key, plan in self.floorplans.items():
             if key != plan.id or set(plan.zones) - self.rooms.keys():
                 raise ValueError("Grundriss verweist auf einen unbekannten Raum")
+            for zone in plan.room_zones.values():
+                if zone.room_id not in self.rooms:
+                    raise ValueError("Raumzone verweist auf einen unbekannten Raum")
+                zone.sensor_ids = [
+                    sensor_id
+                    for sensor_id in zone.sensor_ids
+                    if sensor_id in sensors
+                    and (
+                        sensors[sensor_id].room_id == zone.room_id
+                        or zone.room_id in sensors[sensor_id].front_of
+                    )
+                ]
         if type(self.revision) is not int or self.revision < 0:
             raise ValueError("Ungültige Konfigurationsrevision")
         if self.policy_version != 2:
             raise ValueError("Nicht unterstützte Korrelationsversion")
         if self.settings.room_order:
             self.settings.room_order = [r for r in self.settings.room_order if r in self.rooms]
-        sensors = self.all_sensors()
         self.settings.sensor_order = {
             room_id: list(
                 dict.fromkeys(

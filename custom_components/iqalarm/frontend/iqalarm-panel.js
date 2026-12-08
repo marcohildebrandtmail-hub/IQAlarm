@@ -1,15 +1,16 @@
-import {sensorTypeField, sensorTypeChoices, setSensorType, sensorListGroup, isSensorInput, suggestedSensorType, createSensor, SENSOR_TYPES} from "./sensor-types.js?v=2.16.6";
-import {insideRoomChoices, outsideInsideControls, outsideInsideSVG, renderOutsideInside, setOutsideInside} from "./outside-inside.js?v=2.16.6";
-import {openRobotDialog, readRobotForm, renderCoverage, updateRobotStatuses} from "./robots.js?v=2.16.6";
-import {TOPOLOGY_CSS, connectionEditor, imageControls, roomConnections, setRoomConnection} from "./floorplan-topology.js?v=2.16.6";
-import {LIVE_VIEW_CSS, patchHTML, patchNode, statusRings, triggerRows, recognitionDisplayData, displayedLevel} from "./live-view.js?v=2.16.6";
-import {RULE_SOURCES_CSS, updateRuleSources} from "./rule-sources.js?v=2.16.6";
-import {bindIconFields, iconField, MDI_ICON, roomSymbol, sensorSymbol, symbolHTML} from "./display-icons.js?v=2.16.6";
-import {DraftJournal} from "./floorplan-drafts.js?v=2.16.6";
-import {renderLevels, renderProfiles, renderConfirmationContext, openRuleDialog, readRuleForm, readAutomaticDetection, readPersonDetection, readAlarmEscalation} from "./level-configuration.js?v=2.16.6";
-import "./window-assistant.js?v=2.16.6";
-import {alignPlanZones, buildGraphicZones, graphicViewBox, hasRoomReference, mergePolygons, orthogonalizePolygon, randomId, resolveRoom, roomGroups, roomVisualCenter} from "./floorplan-rooms.js?v=2.16.6";
-/* IQAlarm 2.16.6 · native ES module · no CDN, framework or build required. */
+import {sensorTypeField, sensorTypeChoices, setSensorType, sensorListGroup, isSensorInput, suggestedSensorType, createSensor, SENSOR_TYPES} from "./sensor-types.js?v=2.17.0";
+import {insideRoomChoices, outsideInsideControls, outsideInsideSVG, renderOutsideInside, setOutsideInside} from "./outside-inside.js?v=2.17.0";
+import {openRobotDialog, readRobotForm, renderCoverage, updateRobotStatuses} from "./robots.js?v=2.17.0";
+import {TOPOLOGY_CSS, connectionEditor, imageControls, roomConnections, setRoomConnection} from "./floorplan-topology.js?v=2.17.0";
+import {SUBZONE_EDITOR_CSS, SUBZONE_VIEW_CSS, evaluateRoomZones, roomZoneEditor, roomZoneEditorSVG, roomZoneLiveSVG} from "./floorplan-subzones.js?v=2.17.0";
+import {LIVE_VIEW_CSS, patchHTML, patchNode, statusRings, triggerRows, recognitionDisplayData, displayedLevel} from "./live-view.js?v=2.17.0";
+import {RULE_SOURCES_CSS, updateRuleSources} from "./rule-sources.js?v=2.17.0";
+import {bindIconFields, iconField, MDI_ICON, roomSymbol, sensorSymbol, symbolHTML} from "./display-icons.js?v=2.17.0";
+import {DraftJournal} from "./floorplan-drafts.js?v=2.17.0";
+import {renderLevels, renderProfiles, renderConfirmationContext, openRuleDialog, readRuleForm, readAutomaticDetection, readPersonDetection, readAlarmEscalation} from "./level-configuration.js?v=2.17.0";
+import "./window-assistant.js?v=2.17.0";
+import {alignPlanZones, buildGraphicZones, graphicViewBox, hasRoomReference, mergePolygons, orthogonalizePolygon, randomId, resolveRoom, roomGroups, roomVisualCenter} from "./floorplan-rooms.js?v=2.17.0";
+/* IQAlarm 2.17.0 · native ES module · no CDN, framework or build required. */
 const WINDOW_CSS = `.window-group{padding:18px 0;border-bottom:1px solid var(--divider-color,#dce3ec)}.window-inputs{margin:14px 0 0 24px;padding-left:18px;border-left:2px solid var(--divider-color,#dce3ec)}.window-inputs code{display:block;font-size:10px;overflow-wrap:anywhere;color:var(--secondary-text-color,#64758b)}.information{border-color:color-mix(in srgb,var(--primary-color,#2986bb) 25%,transparent)}.information summary,details.banner summary{cursor:pointer;font-size:13px}.information ha-icon{color:var(--primary-color,#2986bb)}`;
 const FLOORPLAN_MOTION_HOLD_SECONDS = 15;
 const RECOGNITION_FADE_SECONDS = 1.5;
@@ -51,6 +52,7 @@ export const FLOORPLAN_VIEW_CSS = `.plan-wrap{position:relative;width:100%;backg
 @keyframes pulse-room-badge{0%,100%{stroke-width:2.6px;filter:drop-shadow(0 0 10px currentColor)}50%{stroke-width:1.5px;filter:drop-shadow(0 0 2px currentColor)}}
 .plan-wrap .room-glow.anim-pulse{animation:pulse-room-glow 1.5s ease-in-out infinite}
 .plan-wrap .room-label-group.anim-pulse .room-badge{animation:pulse-room-badge 1.5s ease-in-out infinite}
+${SUBZONE_VIEW_CSS}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important;animation:none!important}}
 `;
 
@@ -58,6 +60,7 @@ const CSS = `
 ${RULE_SOURCES_CSS}
 ${LIVE_VIEW_CSS}
 ${TOPOLOGY_CSS}
+${SUBZONE_EDITOR_CSS}
 :host{display:block;height:100%;color:var(--primary-text-color,#182b42);background:var(--primary-background-color,#f3f6fa);font-family:var(--paper-font-body1_-_font-family,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);--iq-accent:var(--primary-color,#087e9b);--iq-muted:var(--secondary-text-color,#64758b);--iq-border:var(--divider-color,#dce3ec);--iq-surface:var(--card-background-color,#fff);--iq-green:#16816a;--iq-amber:#b87808;--iq-red:#d34454;--iq-blue:#2986bb}
 *{box-sizing:border-box}button,input,select,textarea{font:inherit}button{cursor:pointer;overflow-wrap:anywhere;max-width:100%}button:disabled{cursor:not-allowed;opacity:.5}ha-icon{--mdc-icon-size:21px;vertical-align:middle}button ha-icon{pointer-events:none}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--iq-accent);outline-offset:3px}button{border:1px solid var(--iq-border);background:var(--iq-surface);color:inherit;border-radius:10px;padding:10px 15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;transition:background .15s}button:hover{background:color-mix(in srgb,var(--iq-accent) 8%,var(--iq-surface))}button.primary{background:var(--iq-accent);color:var(--text-primary-color,#fff);border-color:var(--iq-accent)}button.danger{color:var(--iq-red)}button.small{padding:6px 10px;min-height:36px;font-size:13px}.icon-button{padding:8px;border:0;background:transparent;min-width:40px}.shell{height:100%;overflow:auto}.top{position:sticky;top:0;z-index:3;background:var(--iq-surface);border-bottom:1px solid var(--iq-border)}.brand-row{max-width:1440px;margin:auto;padding:18px 30px 14px;display:flex;align-items:center;gap:13px}.brandmark{width:43px;height:47px;background:linear-gradient(145deg,#13b8b0,#076c93);clip-path:polygon(50% 0,93% 16%,88% 64%,74% 84%,50% 100%,26% 84%,12% 64%,7% 16%);display:grid;place-items:center;color:white;font-size:18px;font-weight:800;letter-spacing:-1px}.brand-title{font-size:23px;font-weight:760;letter-spacing:-.7px}.eyebrow{color:var(--iq-muted);font-size:11px;font-weight:650;letter-spacing:1.4px;text-transform:uppercase}.brand-copy{display:grid;gap:2px}.connection{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--iq-muted);font-size:12px}.dot{width:8px;height:8px;background:var(--iq-green);border-radius:50%;display:inline-block}.dot.off{background:var(--iq-red)}nav{display:flex;gap:8px;max-width:1440px;margin:auto;padding:0 30px;overflow:auto}nav button{border:none;border-bottom:3px solid transparent;border-radius:0;padding:15px 13px;background:transparent;white-space:nowrap;color:var(--iq-muted);font-weight:600;font-size:13px}nav button.active{color:var(--iq-accent);border-bottom-color:var(--iq-accent)}main{max-width:1440px;padding:30px;margin:auto}.page-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap}h1{font-size:25px;font-weight:720;letter-spacing:-.7px;margin:0 0 5px}h2{font-size:17px;margin:0 0 10px;letter-spacing:-.2px}h3{font-size:15px;margin:0}p{margin:6px 0 0;line-height:1.6;color:var(--iq-muted);font-size:13px}.muted{color:var(--iq-muted)}.card{background:var(--iq-surface);border:1px solid var(--iq-border);border-radius:16px;padding:23px;min-width:0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:18px}.grid.two{grid-template-columns:1.2fr 1fr}.hero{display:flex;align-items:center;gap:28px;background:linear-gradient(120deg,color-mix(in srgb,var(--iq-accent) 7%,var(--iq-surface)),var(--iq-surface));padding:29px;margin-bottom:18px}.level-ring{width:110px;height:110px;flex-shrink:0;border:7px solid color-mix(in srgb,var(--level-color) 20%,transparent);border-top-color:var(--level-color);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-direction:column;color:var(--level-color)}.level-ring strong{font-size:36px;line-height:1.1}.level-ring span{font-size:10px;font-weight:700;letter-spacing:1px}.hero-copy{min-width:0;overflow-wrap:anywhere}.hero h2{font-size:29px;margin:0 0 4px}.hero .pill{margin-left:auto;align-self:flex-start}.pill{display:inline-flex;align-items:center;gap:6px;border-radius:7px;padding:5px 8px;font-size:11px;font-weight:650;background:color-mix(in srgb,var(--level-color,var(--iq-accent)) 10%,var(--iq-surface));color:var(--level-color,var(--iq-accent));white-space:nowrap}.mode-buttons{display:flex;flex-wrap:wrap;gap:9px;margin-top:20px}.mode-buttons button.active{background:color-mix(in srgb,var(--iq-accent) 12%,var(--iq-surface));border-color:var(--iq-accent);color:var(--iq-accent)}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:18px 0 28px}.metric{display:flex;align-items:center;gap:13px;padding:19px}.metric>ha-icon{--mdc-icon-size:25px;color:var(--iq-accent);padding:12px;width:49px;height:49px;background:color-mix(in srgb,var(--iq-accent) 8%,var(--iq-surface));border-radius:12px}.metric strong{display:block;font-size:23px;line-height:1.1}.metric span{font-size:11px;color:var(--iq-muted)}.section-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:26px 0 14px;flex-wrap:wrap}.room-head{display:flex;align-items:center;gap:10px;margin-bottom:16px}.room-head h3{min-width:0;flex:1;overflow-wrap:anywhere}.room-head .pill{margin-left:auto}.sensor-line{display:flex;align-items:center;gap:9px;padding:9px 0;border-top:1px solid var(--iq-border);font-size:12px}.sensor-line.two-line{display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:7px 0}.sensor-line-top{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0}.sensor-line-title{display:flex;align-items:center;gap:8px;min-width:0;flex:1}.sensor-line-title ha-icon,.sensor-line-top ha-icon,.sensor-line ha-icon{color:var(--iq-muted);--mdc-icon-size:18px;flex-shrink:0}.sensor-line .sensor-name{font-size:12px;font-weight:550;line-height:1.35;min-width:0;overflow-wrap:break-word;word-break:normal}.sensor-line-bottom{display:flex;align-items:center;justify-content:flex-end;width:100%;text-align:right}.sensor-state{font-size:11px;color:var(--iq-muted);font-weight:400;text-align:right;line-height:1.3}.sensor-state.on{color:var(--iq-amber);font-weight:700}.sensor-state.recent{color:var(--iq-blue,#0284c7);font-weight:650}.sensor-state.fault,.sensor-fault{color:var(--iq-red);font-weight:700}.banner{border:1px solid color-mix(in srgb,var(--iq-amber) 40%,var(--iq-border));background:color-mix(in srgb,var(--iq-amber) 7%,var(--iq-surface));padding:18px;border-radius:13px;margin:15px 0;display:flex;gap:13px;align-items:center}.banner ha-icon{color:var(--iq-amber)}.banner>div{flex:1;min-width:0}.banner strong{font-size:13px}.banner p{font-size:12px}.event{display:grid;grid-template-columns:110px 30px minmax(0,1fr);gap:12px;border-top:1px solid var(--iq-border);padding:14px 0;font-size:12px;align-items:start}.event>div{min-width:0;overflow-wrap:anywhere}.event time{color:var(--iq-muted);font-variant-numeric:tabular-nums}.event p{font-size:11px;word-break:break-word}.event-level{display:grid;place-items:center;border-radius:6px;width:25px;height:25px;background:color-mix(in srgb,var(--level-color) 12%,var(--iq-surface));color:var(--level-color);font-weight:700}.empty{padding:34px 20px;text-align:center;border:1px dashed var(--iq-border);border-radius:13px;color:var(--iq-muted)}.empty ha-icon{--mdc-icon-size:30px;margin-bottom:12px}.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.row.between{justify-content:space-between}.row.end{justify-content:flex-end}.spacer{flex:1}.topology{display:flex;align-items:center;justify-content:center;gap:6px;margin:17px 0;font-size:11px;color:var(--iq-muted);background:var(--primary-background-color,#f3f6fa);padding:14px 4px;border-radius:10px}.topology span{text-align:center}.topology strong{display:block;color:var(--primary-text-color);font-size:18px;margin-bottom:4px}.chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.chips button.active{background:var(--iq-accent);color:var(--text-primary-color,#fff);border-color:var(--iq-accent)}.table-scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;color:var(--iq-muted);font-size:10px;text-transform:uppercase;letter-spacing:.7px;white-space:nowrap}td,th{padding:13px 9px;border-bottom:1px solid var(--iq-border)}td code{font-size:10px;color:var(--iq-muted);display:block;margin-top:4px}.search{min-width:220px;width:min(100%,390px)}.catalog{max-height:380px;overflow:auto}.catalog-row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--iq-border);font-size:12px}.catalog-row code{font-size:10px;display:block;margin-top:4px;color:var(--iq-muted);overflow-wrap:anywhere}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.form-grid .wide{grid-column:1/-1}label.field{display:flex;flex-direction:column;gap:7px;font-size:12px;font-weight:600;min-width:0}label small{color:var(--iq-muted);font-size:11px;font-weight:400;line-height:1.5}input:not([type=checkbox]),select,textarea{border:1px solid var(--iq-border);border-radius:8px;background:var(--iq-surface);color:inherit;padding:11px 12px;min-width:0;width:100%;min-height:41px}select[multiple]{height:115px}textarea{min-height:80px;resize:vertical}input[type=checkbox]{accent-color:var(--iq-accent);width:17px;height:17px;flex-shrink:0}.check{display:flex;align-items:flex-start;gap:9px;font-size:12px;line-height:1.6;cursor:pointer}.checks{display:grid;gap:13px}.help{border-left:3px solid var(--iq-accent);padding:10px 14px;background:color-mix(in srgb,var(--iq-accent) 5%,var(--iq-surface));font-size:12px;line-height:1.6;margin:16px 0;color:var(--iq-muted)}fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.6}.save-row{display:flex;gap:12px;align-items:center;margin-top:23px}.action-card{display:flex;align-items:center;gap:14px;margin:12px 0;padding:18px;border:1px solid var(--iq-border);border-radius:12px}.action-card>ha-icon{color:var(--iq-accent)}.action-card .description{flex:1;min-width:0;overflow-wrap:anywhere}.action-card p{font-size:11px}dialog{background:var(--iq-surface);color:inherit;border:1px solid var(--iq-border);border-radius:17px;padding:0;max-width:min(740px,calc(100vw - 28px));width:740px;max-height:90vh;box-shadow:0 20px 80px #0005}dialog::backdrop{background:#101c3080;backdrop-filter:blur(3px)}.dialog-head{padding:22px 25px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--iq-border);position:sticky;top:0;background:var(--iq-surface);z-index:2}.dialog-body{padding:23px 25px}.dialog-foot{flex-wrap:wrap;padding:17px 25px;border-top:1px solid var(--iq-border);display:flex;justify-content:flex-end;gap:10px;position:sticky;bottom:0;background:var(--iq-surface)}dialog[open]{display:flex;flex-direction:column}dialog form{overflow:auto}#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:14px 22px;background:var(--primary-text-color,#182b42);color:var(--iq-surface);border-radius:10px;box-shadow:0 4px 24px #0003;z-index:20;max-width:90vw;font-size:13px}#toast.error{background:var(--iq-red);color:white}#toast:empty{display:none}.loading{padding:70px;text-align:center;color:var(--iq-muted)}pre{white-space:pre-wrap;word-break:break-word;font-size:12px;padding:16px;background:var(--primary-background-color);border-radius:10px}.armed-note{margin-bottom:18px}.footer-note{margin-top:30px;color:var(--iq-muted);font-size:11px;text-align:center}[hidden]{display:none!important}.countdown{font-size:13px;font-weight:650;color:var(--iq-amber);margin-top:10px}
 @media(max-width:1000px){.grid.two{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}nav{gap:0;padding:0 12px}nav button{padding:14px 11px}nav button ha-icon{display:none}}
@@ -125,7 +128,7 @@ class IQAlarmPanel extends HTMLElement {
     super();
     this.attachShadow({mode: "open"});
     this.tab = 0; this.profile = "armed_night"; this.stage = "1"; this.catalogFilter = "all"; this.catalog = {entities: [], notify_services: [], areas: []};
-    this.plan = null; this.points = []; this.planAnalysis = null; this.selectedCandidate = ""; this.analysisGap = null; this.manualDrawing = false; this.graphicPreview = false; this.positioningRoom = null; this.livePlanFilter = "all"; this.liveStacked = false; this.imageURLs = new Map(); this.imageLoading = new Set(); this.data = null; this._connected = false; this._subscribing = false; this._requestBusy = false; this._unsubscribe = null; this._reconnectTimer = null;
+    this.plan = null; this.points = []; this.planAnalysis = null; this.selectedCandidate = ""; this.analysisGap = null; this.manualDrawing = false; this.graphicPreview = false; this.positioningRoom = null; this._roomZoneMode = false; this._subZoneId = ""; this._subZoneRoom = ""; this._subZoneName = ""; this._subZoneSensors = []; this._subZonePoints = []; this.livePlanFilter = "all"; this.liveStacked = false; this.imageURLs = new Map(); this.imageLoading = new Set(); this.data = null; this._connected = false; this._subscribing = false; this._requestBusy = false; this._unsubscribe = null; this._reconnectTimer = null;
     this._assistantCategory = "all"; this._assistantTechFilter = "all"; this._assistantSortFilter = "recommendation";
     this._saveDraftOnLeave = () => this._storeDraft();
     this._onWindowKey = e => this._windowKey(e);
@@ -135,7 +138,12 @@ class IQAlarmPanel extends HTMLElement {
     this.shadowRoot.getElementById("editor").addEventListener("close",()=>this.shadowRoot.querySelector("iqalarm-window-assistant")?.stop());
     this.shadowRoot.addEventListener("click", e => this._click(e));
     this.shadowRoot.addEventListener("click", e => this._planClick(e));
-    this.shadowRoot.addEventListener("keydown", e => { const zone=e.target.closest("[data-room]"); if (zone && ["Enter"," "].includes(e.key)) {e.preventDefault(); if(this.tab===1&&this._outsideInsideMode)this._outsideRoomClick(zone.dataset.room);else if(this.tab===1&&this._doorMode)this._doorRoomClick(zone.dataset.room);else this._liveDialog(zone.dataset.room);} });
+    this.shadowRoot.addEventListener("keydown", e => {
+      const subzone=e.target.closest("[data-room-zone-edit]");
+      if (subzone && ["Enter"," "].includes(e.key) && this.tab===1 && this._roomZoneMode) {e.preventDefault(); this._selectRoomZone(subzone.dataset.roomZoneEdit); return;}
+      const zone=e.target.closest("[data-room]");
+      if (zone && ["Enter"," "].includes(e.key)) {e.preventDefault(); if(this.tab===1&&this._outsideInsideMode)this._outsideRoomClick(zone.dataset.room);else if(this.tab===1&&this._doorMode)this._doorRoomClick(zone.dataset.room);else if(this.tab===1&&this._roomZoneMode)return;else this._liveDialog(zone.dataset.room);}
+    });
     this.shadowRoot.addEventListener("dragstart", e => {
       const item = e.target.closest(".sensor-moveable");
       if (item && item.dataset.sensorId) {
@@ -194,10 +202,22 @@ class IQAlarmPanel extends HTMLElement {
       if (e.target.hasAttribute("data-image-opacity")) this._previewPlanOpacity(e.target.dataset.imageOpacity,Number(e.target.value)/100);
       if (e.target.id === "sensor-search") this._renderCatalog(e.target.value);
       if (e.target.id === "assistant-search") this._filterAssistantRows(e.target.value);
+      if (e.target.id === "subzone-name") this._subZoneName = e.target.value;
       if (e.target.name === "profile_icon") this._updateIconPreview(e.target.form);
     });
     this.shadowRoot.addEventListener("change", e => {
       this._markSettingsDirty(e.target);
+      if (e.target.id === "subzone-room") {
+        this._subZoneRoom = e.target.value;
+        this._subZoneSensors = [];
+        this._render();
+      }
+      if (e.target.hasAttribute("data-subzone-sensor")) {
+        const sid = e.target.value;
+        const set = new Set(this._subZoneSensors || []);
+        if (e.target.checked) set.add(sid); else set.delete(sid);
+        this._subZoneSensors = [...set];
+      }
       if (e.target.id === "outside-area") {
         this._outsideArea=e.target.value;
         e.target.form.querySelector("[data-inside-rooms]").innerHTML=insideRoomChoices(this.data.config,e.target.value);
@@ -534,7 +554,7 @@ class IQAlarmPanel extends HTMLElement {
 
   _updateLock() {
     const armed = this.data.status.active;
-    this.shadowRoot.querySelectorAll("[data-config]").forEach(e => {e.disabled = armed || this._requestBusy || !this._connected || (e.dataset.command === "floorplan-analyze" && this._analysisBusy) || (e.dataset.command === "draft-undo" && !this._draftJournal?.history.length) || (e.dataset.command === "draft-redo" && !this._draftJournal?.future.length);});
+    this.shadowRoot.querySelectorAll("[data-config]").forEach(e => {e.disabled = armed || this._requestBusy || !this._connected || (e.dataset.command === "floorplan-analyze" && this._analysisBusy) || (e.dataset.command === "draft-undo" && !this._draftJournal?.history.length) || (e.dataset.command === "draft-redo" && !this._draftJournal?.future.length) || ((e.dataset.command === "room-zone-undo" || e.dataset.command === "room-zone-clear") && !this._subZonePoints?.length);});
     this.shadowRoot.querySelectorAll(".armed-note").forEach(e => {e.hidden = !armed;});
     this.shadowRoot.querySelectorAll('[data-command="mode"], [data-command="profile-arm"]').forEach(button => {
       const target = button.dataset.id;
@@ -910,21 +930,24 @@ class IQAlarmPanel extends HTMLElement {
     form.querySelector("[data-icon-preview]")?.setAttribute("icon", value || "mdi:shield-check-outline");
     form.querySelectorAll('[data-command="profile-icon"]').forEach(button => { const active=button.dataset.id === value; button.classList.toggle("active",active); button.setAttribute("aria-pressed",String(active)); });
   }
-  _renderPlanSvg(plan, isGraphic, edit, isFirstPlan = false) {
+  _renderPlanSvg(plan, isGraphic, edit, isFirstPlan = false, now = Date.now() / 1000) {
     const rawPlan = this.data.config.floorplans[plan.id];
     if (rawPlan && rawPlan.image) {
       const cached = this.imageURLs.get(plan.id);
       if (cached?.image !== rawPlan.image) this._loadPlan(rawPlan);
     }
     const cached = rawPlan ? this.imageURLs.get(plan.id) : null;
-    const image = cached?.image === plan.image ? cached.url : "";
+    const image = cached && cached.image === plan.image ? cached.url : "";
     const width = plan.width || 1000, height = plan.height || 600;
     const plans = Object.values(this.data.config.floorplans);
     const assignedAnywhere = new Set(plans.flatMap(p => Object.keys(p.zones || {})));
     const unmappedRooms = isFirstPlan ? Object.fromEntries(Object.entries(this.data.config.rooms).filter(([id]) => !assignedAnywhere.has(id))) : {};
     const renderZones = isGraphic ? buildGraphicZones(plan.zones, unmappedRooms) : plan.zones;
-    const visualNow = Date.now() / 1000;
+    const visualNow = now;
     const presentations = Object.fromEntries(Object.keys(renderZones).map(room => [room, this._roomPresentation(room, visualNow)]));
+    const evaluatedZones = edit
+      ? null
+      : Object.fromEntries(Object.keys(renderZones).map(room => [room, evaluateRoomZones(this, plan, room, visualNow, presentations[room])]));
     const captions=Object.fromEntries(Object.keys(renderZones).map(room=>[room,[this.data.config.rooms[room]?.name||room,...presentations[room].subLines.map(line=>line.text)]]));
     const viewport=isGraphic?graphicViewBox(renderZones,width,height,plan.labels||{},captions):{viewBox:`0 0 ${width} ${height}`,scale:1,x:0,y:0,width,height};
     const {viewBox,scale}=viewport;
@@ -941,7 +964,12 @@ class IQAlarmPanel extends HTMLElement {
       };
     }
     const svgId = edit ? 'id="floorplan"' : `id="floorplan-${esc(plan.id)}"`;
-    const svgHtml = `<div class="plan-wrap ${isGraphic ? "graphic-mode" : "template-mode"}" style="aspect-ratio:var(--iq-floorplan-aspect-ratio, ${viewport.width}/${viewport.height});flex:none"><svg ${svgId} class="floorplan-svg" role="img" aria-label="${esc(plan.name)}" data-plan-id="${esc(plan.id)}" data-edit="${edit && !this.graphicPreview}" viewBox="${viewBox}">${defs}${isGraphic ? `<rect x="${viewport.x}" y="${viewport.y}" width="${viewport.width}" height="${viewport.height}" fill="url(#iq-grid-major)"/>${plan.image?`<image data-plan-underlay="${esc(plan.id)}" href="${esc(image)}" width="${width}" height="${height}" style="opacity:${this._planOpacity(plan)};pointer-events:none"/>`:""}` : `<image href="${esc(image)}" width="${width}" height="${height}"/>`}${edit&&!isGraphic?this._zoneLinksSVG(plan,renderZones):""}${Object.entries(renderZones).map(([room,points]) => this._zoneSVG(plan,room,points,isGraphic,scale,presentations[room])).join("")}${edit&&!isGraphic?outsideInsideSVG(this.data.config,plan,renderZones):""}${edit && !this.graphicPreview && !this._outsideInsideMode && !this.manualDrawing ? candidates.map(item => `<g data-candidate="${esc(item.id)}" role="button" tabindex="0" aria-label="Fläche ${esc(item.id)} auswählen"><polygon class="plan-proposal ${this.selectedCandidate === item.id ? "chosen" : ""}" points="${(this.selectedCandidate === item.id && this.points.length ? this.points : item.points).map(([x,y]) => `${x*width},${y*height}`).join(" ")}"/><text x="${item.center[0]*width}" y="${item.center[1]*height}" text-anchor="middle" font-size="${Math.max(width,height)*.024}">${esc(item.id)}</text></g>`).join("") : ""}<polygon class="draft" points="${edit && !this.graphicPreview ? this.points.map(([x,y]) => `${x*width},${y*height}`).join(" ") : ""}"/><g class="draft-points">${edit && !this.graphicPreview ? this._draftHandles(plan) : ""}</g><g class="room-labels-layer">${Object.entries(renderZones).map(([room,points]) => this._zoneLabelSVG(plan,room,points,isGraphic,scale,presentations[room])).join("")}</g></svg></div>`;
+    const subZonesMarkup = edit
+      ? (this._roomZoneMode ? roomZoneEditorSVG(plan, this, scale) : "")
+      : Object.values(evaluatedZones).flatMap(entry => entry.zoneStates).map(state => roomZoneLiveSVG(plan, state.zone, state)).join("");
+    const activeEdit = edit && (!this.graphicPreview || this._roomZoneMode);
+    const draftPts = activeEdit ? this._activeDraftPoints() : [];
+    const svgHtml = `<div class="plan-wrap ${isGraphic ? "graphic-mode" : "template-mode"}" style="aspect-ratio:var(--iq-floorplan-aspect-ratio, ${viewport.width}/${viewport.height});flex:none"><svg ${svgId} class="floorplan-svg" role="img" aria-label="${esc(plan.name)}" data-plan-id="${esc(plan.id)}" data-edit="${activeEdit}" viewBox="${viewBox}">${defs}${isGraphic ? `<rect x="${viewport.x}" y="${viewport.y}" width="${viewport.width}" height="${viewport.height}" fill="url(#iq-grid-major)"/>${plan.image?`<image data-plan-underlay="${esc(plan.id)}" href="${esc(image)}" width="${width}" height="${height}" style="opacity:${this._planOpacity(plan)};pointer-events:none"/>`:""}` : `<image href="${esc(image)}" width="${width}" height="${height}"/>`}${edit&&!isGraphic?this._zoneLinksSVG(plan,renderZones):""}${Object.entries(renderZones).map(([room,points]) => this._zoneSVG(plan,room,points,isGraphic,scale,evaluatedZones?evaluatedZones[room].roomPresentation:presentations[room])).join("")}<g class="room-zones-layer">${subZonesMarkup}</g>${edit&&!isGraphic?outsideInsideSVG(this.data.config,plan,renderZones):""}${edit && !this.graphicPreview && !this._outsideInsideMode && !this._roomZoneMode && !this.manualDrawing ? candidates.map(item => `<g data-candidate="${esc(item.id)}" role="button" tabindex="0" aria-label="Fläche ${esc(item.id)} auswählen"><polygon class="plan-proposal ${this.selectedCandidate === item.id ? "chosen" : ""}" points="${(this.selectedCandidate === item.id && this.points.length ? this.points : item.points).map(([x,y]) => `${x*width},${y*height}`).join(" ")}"/><text x="${item.center[0]*width}" y="${item.center[1]*height}" text-anchor="middle" font-size="${Math.max(width,height)*.024}">${esc(item.id)}</text></g>`).join("") : ""}<polygon class="draft" points="${draftPts.map(([x,y]) => `${x*width},${y*height}`).join(" ")}"/><g class="draft-points">${activeEdit ? this._draftHandles(plan) : ""}</g><g class="room-labels-layer">${Object.entries(renderZones).map(([room,points]) => this._zoneLabelSVG(plan,room,points,isGraphic,scale,presentations[room])).join("")}</g></svg></div>`;
     return {
       svg: svgHtml,
       roomCount: Object.keys(renderZones).length,
@@ -988,15 +1016,15 @@ class IQAlarmPanel extends HTMLElement {
       if (plan.image && cached?.image !== plan.image) this._loadPlan(plan);
     }
     const cached = rawPlan ? this.imageURLs.get(plan.id) : null;
-    const image = cached?.image === plan.image ? cached.url : "";
+    const image = cached && cached.image === plan.image ? cached.url : "";
     const candidates = this.planAnalysis?.candidates || [];
     const mergeTargets = this.points.length >= 3 ? candidates.filter(item => item.id !== this.selectedCandidate) : [];
     const hasSelection = Boolean(this.points.length || this.selectedCandidate || this.zoneRoom);
-    const isGraphic = !!this.graphicPreview;
+    const isGraphic = Boolean(this.graphicPreview || (this._roomZoneMode && !plan.image));
     const editToolbar = `<div class="row" style="margin-top:14px">${rawPlan ? `<button class="${plan.image ? "" : "primary"}" data-command="floorplan-pick" data-config>${icon("upload")}${plan.image ? "Bild ersetzen" : "Grundriss hochladen"}</button><input type="file" id="plan-upload" data-plan="${esc(plan.id)}" accept="image/png,image/jpeg" hidden data-config>` : ""}<button data-command="floorplan-upload" data-config>${rawPlan ? "Weitere Etage hochladen" : "Grundriss hochladen"}</button><button type="button" class="${this.graphicPreview ? "primary" : ""}" data-command="toggle-graphic-preview">${icon(this.graphicPreview ? "image-edit-outline" : "vector-polygon")}${this.graphicPreview ? "Vorlagenbild einblenden" : "Fertige Raum-Grafik ansehen"}</button><button type="button" data-command="floorplan-orthogonalize" data-config title="Richtet alle Linien im 90°-Winkel aus und schließt Wandkanten sauber an">${icon("ruler-square")}90° Begradigen</button><button type="button" data-command="labels-reset" data-config title="Setzt alle manuell verschobenen Beschriftungen wieder auf die automatische Raummitte zurück">${icon("format-title")}Beschriftungen zentrieren</button><button data-command="floorplan-edit" data-id="${esc(plan.id)}" data-config>Umbenennen</button>${rawPlan ? `<button type="button" data-command="floorplan-reset" data-id="${esc(plan.id)}" data-config>${icon("refresh")}Von vorne anfangen</button><button type="button" class="danger" data-command="floorplan-delete" data-id="${esc(plan.id)}" data-config>${icon("delete-outline")}Grundriss löschen</button>` : ""}</div>`;
     const assistantBody = image ? `<ol class="plan-steps"><li>Bild hochgeladen</li><li>Raumflächen prüfen und zuordnen</li><li>Bereich speichern</li></ol><div class="plan-assistant"><div class="row"><button class="primary" data-command="floorplan-analyze" data-config ${this._analysisBusy ? "disabled" : ""}>${icon("floor-plan")}${this._analysisBusy ? "Flächen werden gesucht …" : "Flächen erkennen"}</button>${candidates.length ? `<button type="button" data-command="candidate-next" data-config>${icon("arrow-right")}Nächste Fläche (${candidates.length} offen)</button><button type="button" data-command="candidates-clear" data-config>${icon("eye-off-outline")}Restliche Vorschläge ausblenden</button>` : ""}${hasSelection ? `` : ""}<details><summary>Erweiterte Erkennung</summary><label class="field" style="margin-top:12px">Wandlücken schließen<select id="analysis-gap" data-config>${options({auto:"Automatisch",0:"Aus",8:"Kleine Lücken",18:"Mittlere Lücken",28:"Größere Lücken",40:"Große Lücken"},this.analysisGap == null ? "auto" : String(this.analysisGap))}</select><small>Automatisch passt die Bildauswertung an den Grundriss an. Diese Einstellung misst keine Türbreite.</small></label></details></div><p>Dein hochgeladenes Bild dient nur als Zeichenvorlage. Die fertige Raum-Grafik richtet sich an deinen Raumflächen aus. Das Originalbild kannst du dort bei Bedarf über den Regler dezent einblenden.</p>${this.planAnalysis ? `<p role="status"><strong>${candidates.length ? `${candidates.length} Flächen vorgeschlagen` : "Keine geschlossenen Raumflächen gefunden"}</strong>${candidates.length ? " · Im Bild anklicken, mit Shift + Klick verbinden oder mit Entf löschen." : " · Türöffnungs-Ausgleich ändern oder Eckpunkte selbst setzen."}</p>` : ""}${candidates.length ? `<div class="row" style="margin-top:14px"><label class="field">Flächenvorschlag<select id="plan-candidate">${options(Object.fromEntries(candidates.map(item => [item.id,`Fläche ${item.id} · ${Math.round(item.area*1000)/10} % des Bildes`])),this.selectedCandidate,"Vorschlag auswählen")}</select></label>${mergeTargets.length ? `<label class="field">Mit Fläche verbinden<select id="plan-merge">${options(Object.fromEntries(mergeTargets.map(item => [item.id,`Fläche ${item.id} hinzufügen`])),"","Fläche zum Verbinden wählen")}</select></label>` : ""}${this.selectedCandidate ? `<button type="button" class="danger" data-command="candidate-delete" data-config>Vorschlag ${esc(this.selectedCandidate)} entfernen</button>` : ""}</div>` : ""}${this._assistantStepHTML(plan,candidates)}</div><div class="row" style="margin-top:14px"><label class="field">Raum / Außenbereich<select id="zone-room" data-config>${this._floorplanRoomsOptions(this.zoneRoom)}</select></label><button data-command="room-new" data-config>${icon("plus")}Raum anlegen</button>${this.zoneRoom && this.data.config.rooms[this.zoneRoom] ? `<button type="button" data-command="room-edit" data-id="${esc(this.zoneRoom)}" data-config>${icon("pencil-outline")}Raum umbenennen</button>` : ""}${this.zoneRoom ? `<button type="button" class="${this.positioningRoom === this.zoneRoom ? "primary" : ""}" data-command="label-position-mode" data-id="${esc(this.zoneRoom)}" data-config title="Klicke ins Bild oder nutze Pfeiltasten, um das Schild zu verschieben">${icon("cursor-move")}${this.positioningRoom === this.zoneRoom ? "Beschriftung aktiv" : "Beschriftung verschieben"}</button>` : ""}<button data-command="zone-deselect" data-config ${!hasSelection ? "disabled" : ""}>${icon("close")}Auswahl aufheben</button><button data-command="zone-clear" data-config>Neu zeichnen</button><button data-command="zone-undo" data-config>Letzter Punkt zurück</button><button data-command="draft-undo" data-config ${!this._draftJournal?.history.length ? "disabled" : ""}>Rückgängig</button><button data-command="draft-redo" data-config ${!this._draftJournal?.future.length ? "disabled" : ""}>Wiederholen</button><button class="primary" data-command="zone-save" data-config>Bereich speichern</button><button data-command="zone-delete" data-config>Bereich entfernen</button></div>${this.positioningRoom ? `<div class="assistant-step" style="border-color:var(--iq-accent);margin-top:12px;background:color-mix(in srgb,var(--iq-accent) 12%,var(--iq-surface))"><div class="row between"><div><strong>${icon("cursor-move")} Beschriftung „${esc(this.data.config.rooms[this.positioningRoom]?.name || this.positioningRoom)}“ verschieben</strong><p style="margin:4px 0 0">Klicke <strong>direkt an die gewünschte Stelle im Grundriss</strong>, ziehe das Schild mit der Maus oder nutze die Pfeile:</p></div><div class="row"><button type="button" class="small" data-command="label-nudge" data-dir="left" title="Nach links">${icon("arrow-left")}</button><button type="button" class="small" data-command="label-nudge" data-dir="up" title="Nach oben">${icon("arrow-up")}</button><button type="button" class="small" data-command="label-nudge" data-dir="down" title="Nach unten">${icon("arrow-down")}</button><button type="button" class="small" data-command="label-nudge" data-dir="right" title="Nach rechts">${icon("arrow-right")}</button><button type="button" class="small" data-command="label-reset-single" data-id="${esc(this.positioningRoom)}">Auf Raummitte</button></div></div></div>` : ""}<p id="draft-status" role="status">${this._draftJournal?.dirty ? (this._draftJournal.available ? "Ungespeicherter Entwurf · im Browser gesichert" : "Ungespeicherter Entwurf · Browser-Sicherung nicht verfügbar") : this.zoneRoom && plan.zones[this.zoneRoom] ? "Bereich gespeichert" : "Raumauswahl ordnet die aktuelle Fläche zu und behält alle Eckpunkte."}</p><p>Vorschlag anklicken (Shift + Klick verbindet zwei Vorschläge, Entf entfernt einen Vorschlag, Esc hebt die Auswahl auf) oder Eckpunkte im Bild setzen. Eckpunkte mit Maus oder Finger verschieben; mit Pfeiltasten fein korrigieren, mit Entf löschen. <strong>Tipp:</strong> Alle Raum-Beschriftungen können direkt mit der Maus oder dem Finger an jede beliebige Position verschoben werden. Erst „Bereich speichern“ übernimmt die Zuordnung.</p>` : '<p style="margin-top:14px">Wähle zuerst dein Grundrissbild über den Hochladen-Button aus.</p>';
     const {svg: svgBody, renderZones} = this._renderPlanSvg(plan, isGraphic, true, true);
-    return `<section class="card" style="margin:20px 0"><div class="row between"><div class="row"><h2>Grundriss-Assistent</h2>${this.graphicPreview ? `<span class="pill">${icon("vector-polygon")}Raum-Grafik · ${Object.keys(renderZones).length} ${Object.keys(renderZones).length === 1 ? "Raum" : "Räume"}</span>` : ""}</div>${plans.length ? `<label class="field">Etage<select id="plan-select">${options(Object.fromEntries(plans.map(p => [p.id,p.name])),plan.id)}</select></label>` : ""}</div>${editToolbar}${isGraphic?imageControls(plan,this._planOpacity(plan)):""}${connectionEditor(this,plan)}${outsideInsideControls(this)}${this._doorMode||this._outsideInsideMode?"":assistantBody}${svgBody}</section>`;
+    return `<section class="card" style="margin:20px 0"><div class="row between"><div class="row"><h2>Grundriss-Assistent</h2>${this.graphicPreview ? `<span class="pill">${icon("vector-polygon")}Raum-Grafik · ${Object.keys(renderZones).length} ${Object.keys(renderZones).length === 1 ? "Raum" : "Räume"}</span>` : ""}</div>${plans.length ? `<label class="field">Etage<select id="plan-select">${options(Object.fromEntries(plans.map(p => [p.id,p.name])),plan.id)}</select></label>` : ""}</div>${editToolbar}${isGraphic?imageControls(plan,this._planOpacity(plan)):""}${connectionEditor(this,plan)}${roomZoneEditor(this,plan)}${outsideInsideControls(this)}${this._doorMode||this._outsideInsideMode||this._roomZoneMode?"":assistantBody}${svgBody}</section>`;
   }
   _unassignedRoomChoices(plan) {
     const used = new Set(Object.keys(plan?.zones || {}));
@@ -1041,6 +1069,7 @@ class IQAlarmPanel extends HTMLElement {
   _selectPlan(id) {
     this._storeDraft(); this._draftJournal=null; this._draftKey=null;
     this.plan=id; this.points=[]; this.zoneRoom=null; this.selectedCandidate=""; this.manualDrawing=false; this.planAnalysis=null;
+    this._roomZoneMode=false; this._subZoneId=""; this._subZoneRoom=""; this._subZoneName=""; this._subZoneSensors=[]; this._subZonePoints=[];
   }
   _storeDraft(persist = true) {
     if (!this._draftJournal) return;
@@ -1099,8 +1128,68 @@ class IQAlarmPanel extends HTMLElement {
     this._draftJournal?.markSaved(this._draftSnapshot()); this._render();
     this._toast("Raum gespeichert · Auswahl freigegeben");
   }
+  _activeDraftPoints() {
+    return this._roomZoneMode ? (this._subZonePoints || []) : (this.points || []);
+  }
   _draftHandles(plan) {
-    return this.points.map(([x,y],index) => `<circle data-draft-vertex="${index}" cx="${x*plan.width}" cy="${y*plan.height}" r="${Math.max(plan.width,plan.height)*.007}" role="button" tabindex="0" aria-label="Eckpunkt ${index+1} verschieben"/>`).join("");
+    const width = plan.width || 1000, height = plan.height || 600;
+    return this._activeDraftPoints().map(([x,y],index) => `<circle data-draft-vertex="${index}" cx="${x*width}" cy="${y*height}" r="${Math.max(width,height)*.007}" role="button" tabindex="0" aria-label="Eckpunkt ${index+1} verschieben"/>`).join("");
+  }
+  _selectRoomZone(id) {
+    const plan = this.data?.config.floorplans[this.plan];
+    const zone = plan?.room_zones?.[id];
+    if (!zone) return;
+    this._roomZoneMode = true;
+    this._doorMode = false; this._outsideInsideMode = false; this._doorFrom = null; this.positioningRoom = null;
+    if (plan.image) this.graphicPreview = false;
+    this._subZoneId = zone.id;
+    this._subZoneRoom = zone.room_id;
+    this._subZoneName = zone.name;
+    this._subZoneSensors = [...(zone.sensor_ids || [])];
+    this._subZonePoints = structuredClone(zone.points || []);
+    this._render();
+  }
+  async _saveRoomZone() {
+    const plan = this.data?.config.floorplans[this.plan];
+    if (!plan) throw new Error("Grundriss nicht mehr vorhanden");
+    const roomSelect = this.shadowRoot.getElementById("subzone-room");
+    const nameInput = this.shadowRoot.getElementById("subzone-name");
+    const roomId = roomSelect ? roomSelect.value : this._subZoneRoom;
+    const name = (nameInput ? nameInput.value : this._subZoneName || "").trim();
+    if (!roomId || !this.data.config.rooms[roomId]) throw new Error("Bitte einen Raum auswählen");
+    if (!name || name.length > 100) throw new Error("Bitte einen Zonennamen mit 1 bis 100 Zeichen angeben");
+    if ((this._subZonePoints || []).length < 3) throw new Error("Mindestens drei Eckpunkte im Grundriss setzen");
+    const sensorBoxes = this.shadowRoot.querySelectorAll("[data-subzone-sensor]:checked");
+    const sensorIds = sensorBoxes.length || this.shadowRoot.querySelector("[data-subzone-sensor]")
+      ? [...sensorBoxes].map(cb => cb.value)
+      : [...(this._subZoneSensors || [])];
+    const item = structuredClone(plan);
+    item.room_zones ||= {};
+    const id = this._subZoneId || randomId();
+    item.room_zones[id] = {id, room_id: roomId, name, points: structuredClone(this._subZonePoints), sensor_ids: sensorIds};
+    this.data = await this._call("crud", {collection: "floorplans", operation: "save", item, revision: this._viewRevision});
+    this._subZoneId = "";
+    this._subZoneRoom = roomId;
+    this._subZoneName = "";
+    this._subZoneSensors = [];
+    this._subZonePoints = [];
+    this._render();
+    this._toast("Raumzone gespeichert");
+  }
+  async _deleteRoomZone(zoneId) {
+    const plan = this.data?.config.floorplans[this.plan];
+    if (!plan?.room_zones?.[zoneId]) return;
+    const item = structuredClone(plan);
+    delete item.room_zones[zoneId];
+    this.data = await this._call("crud", {collection: "floorplans", operation: "save", item, revision: this._viewRevision});
+    if (this._subZoneId === zoneId) {
+      this._subZoneId = "";
+      this._subZoneName = "";
+      this._subZoneSensors = [];
+      this._subZonePoints = [];
+    }
+    this._render();
+    this._toast("Raumzone entfernt");
   }
   _uploadDialog() {
     this._dialog("Grundriss hochladen", `<p>Dein Bild wird als Grundriss-Hintergrund übernommen. Danach schlägt der Assistent Raumflächen vor.</p><label class="field" style="margin-top:18px">Etage / Name<input name="name" maxlength="100" required value="" placeholder="z. B. Erdgeschoss"></label><label class="field" style="margin-top:18px">Grundrissbild auswählen<input type="file" name="image" required accept="image/png,image/jpeg"><small>PNG oder JPG · maximal 10 MB · bis 8192 Pixel pro Seite.</small></label>`,"floorplan-upload");
@@ -1465,11 +1554,12 @@ class IQAlarmPanel extends HTMLElement {
       if (!view) continue;
       for (const [room, points] of Object.entries(view.renderZones)) {
         const presentation = this._roomPresentation(room, now);
+        const {roomPresentation, zoneStates} = evaluateRoomZones(this, view.plan, room, now, presentation);
         for (const group of svg.querySelectorAll("g[data-room]")) {
           if (group.dataset.room !== room) continue;
           const markup = group.hasAttribute("data-label-room")
             ? this._zoneLabelSVG(view.plan, room, points, view.isGraphic, view.scale, presentation)
-            : this._zoneSVG(view.plan, room, points, view.isGraphic, view.scale, presentation);
+            : this._zoneSVG(view.plan, room, points, view.isGraphic, view.scale, roomPresentation);
           const buffer = document.createElementNS("http://www.w3.org/2000/svg", "svg");
           buffer.innerHTML = markup;
           const replacement = buffer.firstElementChild;
@@ -1477,6 +1567,17 @@ class IQAlarmPanel extends HTMLElement {
             if (group.getAttribute(attribute.name) !== attribute.value) group.setAttribute(attribute.name, attribute.value);
           }
           patchNode(group,replacement);
+        }
+        for (const state of zoneStates) {
+          const group = svg.querySelector(`g[data-room-zone="${CSS.escape(state.zone.id)}"]`);
+          if (!group) continue;
+          const buffer = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          buffer.innerHTML = roomZoneLiveSVG(view.plan, state.zone, state);
+          const replacement = buffer.firstElementChild;
+          for (const attribute of replacement.attributes) {
+            if (group.getAttribute(attribute.name) !== attribute.value) group.setAttribute(attribute.name, attribute.value);
+          }
+          patchNode(group, replacement);
         }
       }
     }
@@ -1557,12 +1658,13 @@ class IQAlarmPanel extends HTMLElement {
   _planPosition(event, svg) {
     const planId = svg?.dataset.planId || this.plan;
     const plan = this.data?.config.floorplans[planId] || this.data?.config.floorplans[this.plan];
+    const width = plan?.width || 1000, height = plan?.height || 600;
     const ctm = svg.getScreenCTM?.();
-    if (ctm && plan?.width && plan?.height) {
+    if (ctm) {
       const pt = svg.createSVGPoint();
       pt.x = event.clientX; pt.y = event.clientY;
       const loc = pt.matrixTransform(ctm.inverse());
-      return [Math.max(0, Math.min(1, loc.x / plan.width)), Math.max(0, Math.min(1, loc.y / plan.height))];
+      return [Math.max(0, Math.min(1, loc.x / width)), Math.max(0, Math.min(1, loc.y / height))];
     }
     const rect = svg.getBoundingClientRect();
     return [Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)), Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))];
@@ -1578,6 +1680,19 @@ class IQAlarmPanel extends HTMLElement {
       return;
     }
     if (this._ignorePlanClick) { this._ignorePlanClick=false; return; }
+    if (this.tab === 1 && this._roomZoneMode) {
+      if (this.data.status.active || this._requestBusy || event.target.closest("[data-draft-vertex]")) return;
+      const existing = event.target.closest("[data-room-zone-edit]");
+      if (existing && !(this._subZonePoints || []).length) {
+        this._selectRoomZone(existing.dataset.roomZoneEdit);
+        return;
+      }
+      this._subZonePoints ||= [];
+      if (this._subZonePoints.length >= 64) { this._toast("Maximal 64 Eckpunkte pro Zone"); return; }
+      this._subZonePoints.push(this._planPosition(event, svg));
+      this._refreshDraft(false);
+      return;
+    }
     if (svg.dataset.edit === "true") {
       if (this.data.status.active || this._requestBusy || event.target.closest("[data-draft-vertex]")) return;
       const labelGroup = event.target.closest("[data-label-room]");
@@ -1611,20 +1726,28 @@ class IQAlarmPanel extends HTMLElement {
     } else { const zone=event.target.closest("[data-room]"); if (zone) this._liveDialog(zone.dataset.room); }
   }
   _refreshDraft(persist = true) {
-    this._storeDraft(persist);
+    if (!this._roomZoneMode) this._storeDraft(persist);
     const plan=this.data.config.floorplans[this.plan]; if (!plan) return;
     const svg=this.shadowRoot.getElementById("floorplan"); if (!svg) return;
-    svg.querySelector(".draft")?.setAttribute("points",this.points.map(([x,y]) => `${x*plan.width},${y*plan.height}`).join(" "));
+    const width = plan.width || 1000, height = plan.height || 600;
+    const pts = this._activeDraftPoints();
+    svg.querySelector(".draft")?.setAttribute("points",pts.map(([x,y]) => `${x*width},${y*height}`).join(" "));
     const handles=svg.querySelector(".draft-points");
-    if (!handles) return;
-    if (handles.children.length !== this.points.length) handles.innerHTML=this._draftHandles(plan);
-    else [...handles.children].forEach((circle,index) => {circle.setAttribute("cx",this.points[index][0]*plan.width); circle.setAttribute("cy",this.points[index][1]*plan.height);});
+    if (handles) {
+      if (handles.children.length !== pts.length) handles.innerHTML=this._draftHandles(plan);
+      else [...handles.children].forEach((circle,index) => {circle.setAttribute("cx",pts[index][0]*width); circle.setAttribute("cy",pts[index][1]*height);});
+    }
+    if (this._roomZoneMode) {
+      const status = this.shadowRoot.getElementById("subzone-points-status");
+      if (status) status.textContent = pts.length < 3 ? `Eckpunkte im Grundriss anklicken (${pts.length}/3)` : `${pts.length} Eckpunkte gesetzt`;
+      this._updateLock();
+    }
   }
   _vertexDown(event) {
     if((this._doorMode||this._outsideInsideMode)&&this.tab===1)return;
     const svg = event.target.closest("svg");
     const labelGroup = event.target.closest("[data-label-room]");
-    if (labelGroup && svg?.dataset.edit === "true" && !this.data.status.active && !this._requestBusy) {
+    if (labelGroup && !this._roomZoneMode && svg?.dataset.edit === "true" && !this.data.status.active && !this._requestBusy) {
       const room = labelGroup.dataset.labelRoom;
       const planId = svg.dataset.planId || this.plan;
       const plan = this.data.config.floorplans[planId];
@@ -1649,7 +1772,7 @@ class IQAlarmPanel extends HTMLElement {
       }
     }
     const handle=event.target.closest("[data-draft-vertex]"); if (!handle || svg?.dataset.edit !== "true" || this.data.status.active || this._requestBusy) return;
-    event.preventDefault(); this._recordDraft();
+    event.preventDefault(); if (!this._roomZoneMode) this._recordDraft();
     this._dragVertex={index:Number(handle.dataset.draftVertex),svg,pointer:event.pointerId};
     svg.setPointerCapture(event.pointerId); handle.focus();
   }
@@ -1673,7 +1796,7 @@ class IQAlarmPanel extends HTMLElement {
       return;
     }
     const drag=this._dragVertex; if (!drag || drag.pointer !== event.pointerId) return;
-    event.preventDefault(); this.points[drag.index]=this._planPosition(event,drag.svg); this._refreshDraft(false);
+    event.preventDefault(); this._activeDraftPoints()[drag.index]=this._planPosition(event,drag.svg); this._refreshDraft(false);
   }
   async _vertexEnd(event) {
     const dragL = this._dragLabel;
@@ -1696,7 +1819,7 @@ class IQAlarmPanel extends HTMLElement {
     }
     const drag=this._dragVertex; if (!drag || drag.pointer !== event.pointerId) return;
     if (drag.svg.hasPointerCapture(event.pointerId)) drag.svg.releasePointerCapture(event.pointerId);
-    this._dragVertex=null; this._ignorePlanClick=true; this._storeDraft();
+    this._dragVertex=null; this._ignorePlanClick=true; if (!this._roomZoneMode) this._storeDraft();
   }
   async _saveLabelPosition(planId, roomId, pos) {
     const plan = this.data.config.floorplans[planId];
@@ -1748,10 +1871,11 @@ class IQAlarmPanel extends HTMLElement {
     if (candidate && ["Enter"," "].includes(event.key)) {event.preventDefault(); this._chooseCandidate(candidate.dataset.candidate, true); return;}
     if (candidate && ["Delete","Backspace"].includes(event.key) && !this.data.status.active && !this._requestBusy) {event.preventDefault(); this._deleteCandidate(candidate.dataset.candidate); return;}
     const handle=event.target.closest("[data-draft-vertex]"); if (!handle || this.data.status.active || this._requestBusy) return;
+    const pts = this._activeDraftPoints();
     const index=Number(handle.dataset.draftVertex), delta=event.shiftKey ? .01 : .002;
     const change={ArrowLeft:[-delta,0],ArrowRight:[delta,0],ArrowUp:[0,-delta],ArrowDown:[0,delta]}[event.key];
-    if (change) {event.preventDefault(); this._recordDraft(); this.points[index]=this.points[index].map((value,i) => Math.max(0,Math.min(1,value+change[i]))); this._refreshDraft();}
-    else if (["Delete","Backspace"].includes(event.key)) {event.preventDefault(); this._recordDraft(); this.points.splice(index,1); this._refreshDraft();}
+    if (change) {event.preventDefault(); if (!this._roomZoneMode) this._recordDraft(); pts[index]=pts[index].map((value,i) => Math.max(0,Math.min(1,value+change[i]))); this._refreshDraft();}
+    else if (["Delete","Backspace"].includes(event.key)) {event.preventDefault(); if (!this._roomZoneMode) this._recordDraft(); pts.splice(index,1); this._refreshDraft();}
   }
   _windowKey(event) {
     if (event.defaultPrevented || this.tab !== 1 || this.data?.status.active || this._requestBusy || this.shadowRoot.getElementById("editor")?.open) return;
@@ -2497,9 +2621,28 @@ class IQAlarmPanel extends HTMLElement {
       else if (command === "floorplan-pick") this.shadowRoot.getElementById("plan-upload").click();
       else if (command === "floorplan-analyze") await this._analyzePlan();
       else if (command === "floorplan-editor") { this.tab = 1; this._render(); }
-      else if (command === "outside-inside-mode") {this._outsideInsideMode=!this._outsideInsideMode;this._doorMode=false;this._doorFrom=null;this._outsideArea="";this.positioningRoom=null;if(this._outsideInsideMode)this.graphicPreview=false;this._render();}
+      else if (command === "outside-inside-mode") {this._outsideInsideMode=!this._outsideInsideMode;this._doorMode=false;this._roomZoneMode=false;this._doorFrom=null;this._outsideArea="";this.positioningRoom=null;if(this._outsideInsideMode)this.graphicPreview=false;this._render();}
       else if (command === "outside-inside-remove") await this._removeOutsideInside(button.dataset.from,button.dataset.to);
-      else if (command === "door-mode") {this._doorMode=!this._doorMode;this._outsideInsideMode=false;this._doorFrom=null;this.positioningRoom=null;if(this._doorMode)this.graphicPreview=false;this._render();}
+      else if (command === "door-mode") {this._doorMode=!this._doorMode;this._outsideInsideMode=false;this._roomZoneMode=false;this._doorFrom=null;this.positioningRoom=null;if(this._doorMode)this.graphicPreview=false;this._render();}
+      else if (command === "room-zone-mode") {
+        this._roomZoneMode = !this._roomZoneMode;
+        this._doorMode = false; this._outsideInsideMode = false; this._doorFrom = null; this.positioningRoom = null;
+        if (this._roomZoneMode) {
+          const plan = this.data.config.floorplans[this.plan];
+          if (plan?.image) this.graphicPreview = false;
+          if (!this._subZoneRoom || !this.data.config.rooms[this._subZoneRoom]) {
+            const firstPlanRoom = Object.keys(plan?.zones || {}).find(rid => this.data.config.rooms[rid]);
+            this._subZoneRoom = (this.zoneRoom && this.data.config.rooms[this.zoneRoom]) ? this.zoneRoom : (firstPlanRoom || Object.keys(this.data.config.rooms)[0] || "");
+          }
+        }
+        this._render();
+      }
+      else if (command === "room-zone-save") { button.disabled = true; await this._saveRoomZone(); }
+      else if (command === "room-zone-edit") this._selectRoomZone(id);
+      else if (command === "room-zone-delete") { button.disabled = true; await this._deleteRoomZone(id || this._subZoneId); }
+      else if (command === "room-zone-undo") { (this._subZonePoints || []).pop(); this._refreshDraft(false); }
+      else if (command === "room-zone-clear") { this._subZonePoints = []; this._refreshDraft(false); }
+      else if (command === "room-zone-new") { this._subZoneId = ""; this._subZoneName = ""; this._subZoneSensors = []; this._subZonePoints = []; this._render(); }
       else if (command === "door-add") {button.disabled=true;await this._saveDoor(this.shadowRoot.getElementById("door-from").value,this.shadowRoot.getElementById("door-to").value,true);}
       else if (command === "door-remove") {button.disabled=true;await this._saveDoor(button.dataset.from,button.dataset.to,false);}
       else if (command === "plan-image-save") {button.disabled=true;await this._savePlanOpacity(id);}
@@ -2520,6 +2663,11 @@ class IQAlarmPanel extends HTMLElement {
         if (item.zones[this.zoneRoom]) {
           delete item.zones[this.zoneRoom];
           if (item.labels) delete item.labels[this.zoneRoom];
+          if (item.room_zones) {
+            for (const [zid, z] of Object.entries(item.room_zones)) {
+              if (z.room_id === this.zoneRoom) delete item.room_zones[zid];
+            }
+          }
           this.data=await this._call("crud",{collection:"floorplans",operation:"save",item,revision:this._viewRevision});
         }
         this._recordDraft(); this.points=[]; this.selectedCandidate=""; this._storeDraft(); this._draftJournal?.markSaved(this._draftSnapshot()); this._render();
@@ -2689,6 +2837,7 @@ class IQAlarmPanel extends HTMLElement {
     for (const fp of Object.values(config.floorplans)) {
       for (const rid of Object.keys(fp.zones || {})) if (!config.rooms[rid]) delete fp.zones[rid];
       for (const rid of Object.keys(fp.labels || {})) if (!config.rooms[rid]) delete fp.labels[rid];
+      for (const [zid, z] of Object.entries(fp.room_zones || {})) if (!config.rooms[z.room_id]) delete fp.room_zones[zid];
     }
     if (Array.isArray(config.settings?.room_order)) {
       config.settings.room_order = config.settings.room_order.filter(r => config.rooms[r]);
@@ -2874,6 +3023,7 @@ class IQAlarmPanel extends HTMLElement {
             const roomIds = Object.keys(config.floorplans).length <= 1 ? Object.keys(config.rooms) : Object.keys(plan.zones || {});
             plan.zones = {};
             plan.labels = {};
+            plan.room_zones = {};
             if (bool("also_delete_rooms") && roomIds.length) this._pruneRooms(config, roomIds);
             this.data = await this._call("config/save", {config, revision: this._dialogRevision});
           }
@@ -3015,7 +3165,7 @@ export function renderLiveFloorplan(data,plan,{now=Date.now()/1000,images=new Ma
   view._data=data;view._displayClockOffset=0;view.imageURLs=images;view.readOnlyFloorplan=true;
   view._loadPlan=()=>{};
   view._roomPresentation=room=>IQAlarmPanel.prototype._roomPresentation.call(view,room,now);
-  return view._renderPlanSvg(plan,true,false,first);
+  return view._renderPlanSvg(plan,true,false,first,now);
 }
 
 if (!customElements.get("iqalarm-panel")) customElements.define("iqalarm-panel", IQAlarmPanel);
