@@ -1,8 +1,9 @@
 /* Purely visual floorplan motion timing, hardware-hold equalization, and topology-aware handoff. */
 
 export const MOTION_SOLID_SECONDS = 30;
-export const MOTION_FADE_SECONDS = 20;
+export const MOTION_FADE_SECONDS = 120;
 export const MOTION_HANDOFF_FADE_SECONDS = 10;
+export const DISARMED_MOTION_COLOR = "#a855f7";
 const DEFAULT_SENSOR_HOLD_SECONDS = 10;
 
 function validTimestamp(value, serverTime, at) {

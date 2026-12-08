@@ -78,13 +78,13 @@ test("expiry falls back to a remaining lower stage in the same room",()=>{
   assert.match(display(panel,151).label,/Bewegung/);
 });
 
-test("disarmed floorplan ignores stored alarm deadlines and keeps its live 30s solid + 20s fade",()=>{
+test("disarmed floorplan ignores stored alarm deadlines and keeps its live 30s solid purple + 120s fade",()=>{
   const panel=timedPanel();panel.data.status.active=false;
-  assert.equal(display(panel,129).color,"#ef4444");
-  assert.notEqual(display(panel,140).color,"#ef4444");
-  assert.notEqual(display(panel,140).color,"#14b8a6");
-  assert.equal(display(panel,150).color,"#14b8a6");
-  assert.doesNotMatch(display(panel,200).label,/Bewegung/);
+  assert.equal(display(panel,129).color,"#a855f7");
+  assert.notEqual(display(panel,190).color,"#a855f7");
+  assert.notEqual(display(panel,190).color,"#14b8a6");
+  assert.equal(display(panel,250).color,"#14b8a6");
+  assert.doesNotMatch(display(panel,260).label,/Bewegung/);
 });
 
 function display(panel, now) {
@@ -96,18 +96,18 @@ function display(panel, now) {
   };
 }
 
-for (const [now, phase] of [[100, "solid"], [129.999, "solid"], [140, "fade"], [150, "calm"], [160, "calm"]]) {
+for (const [now, phase] of [[100, "solid"], [129.999, "solid"], [190, "fade"], [250, "calm"], [260, "calm"]]) {
   test(`motion text and room color agree at ${now - 100} seconds (${phase}) despite level 2`, () => {
     const result = display(setup(), now);
     if (phase === "solid") {
-      assert.equal(result.color, "#ef4444");
-      assert.equal(result.shape.includes('fill="#ef4444"'), true);
+      assert.equal(result.color, "#a855f7");
+      assert.equal(result.shape.includes('fill="#a855f7"'), true);
     } else if (phase === "fade") {
-      assert.notEqual(result.color, "#ef4444");
+      assert.notEqual(result.color, "#a855f7");
       assert.notEqual(result.color, "#14b8a6");
     } else {
       assert.equal(result.color, "#14b8a6");
-      assert.equal(result.shape.includes('fill="#ef4444"'), false);
+      assert.equal(result.shape.includes('fill="#a855f7" fill-opacity=".26"'), false);
     }
     assert.equal(result.label.includes("Bewegung"), phase !== "calm");
     assert.equal(result.label.includes("Ruhig"), false);
@@ -116,7 +116,7 @@ for (const [now, phase] of [[100, "solid"], [129.999, "solid"], [140, "fade"], [
   });
 }
 test("still active motion remains visible after 15 seconds", () => {
-  assert.equal(display(setup({raw: true}), 200).color, "#ef4444");
+  assert.equal(display(setup({raw: true}), 200).color, "#a855f7");
 });
 test("a completed contact pulse has no second visual hold interval",()=>{
   const panel=setup({raw:false,last:110});
@@ -135,7 +135,7 @@ for(const settings of [
   const result=display(panel,105);
   assert.match(result.label,/Interaktion/);
   assert.doesNotMatch(result.label,/Bewegung/);
-  assert.equal(result.color,"#ef4444");
+  assert.equal(result.color,"#a855f7");
   panel.data.status.raw["binary_sensor.motion"]=false;
   panel.data.status.rooms.tv.motion=[];
   assert.doesNotMatch(display(panel,106).label,/Interaktion|Bewegung/);
@@ -165,12 +165,12 @@ test("armed recognition retains the interaction source label until its existing 
 });
 test("a new motion restarts the shared interval", () => {
   const panel = setup();
-  assert.equal(display(panel, 150).color, "#14b8a6");
-  panel.data.status.last_active["binary_sensor.motion"] = 151;
-  assert.equal(display(panel, 180).color, "#ef4444");
-  assert.equal(display(panel, 201).color, "#14b8a6");
+  assert.equal(display(panel, 250).color, "#14b8a6");
+  panel.data.status.last_active["binary_sensor.motion"] = 251;
+  assert.equal(display(panel, 280).color, "#a855f7");
+  assert.equal(display(panel, 401).color, "#14b8a6");
 });
-test("unavailable or hidden motion does not retain a red room", () => {
+test("unavailable or hidden motion does not retain a colored room", () => {
   for (const panel of [setup({raw: null}), setup({visible: false})]) {
     const result = display(panel, 105);
     assert.equal(result.color, "#14b8a6");
@@ -190,12 +190,12 @@ test("observation hides the correlation caption while showing actual activity", 
   assert.match(result.label,/Bewegung/);
 });
 
-test("a disarmed correlation cannot keep the room red after its motion text expires", () => {
+test("a disarmed correlation cannot keep the room colored after its motion text expires", () => {
   const panel=setup({confirmed:true});
-  for(const [now, active] of [[129.999, true], [140, true], [150, false], [200, false]]){
+  for(const [now, active] of [[129.999, true], [190, true], [250, false], [300, false]]){
     const result=display(panel,now);
     if (!active) assert.equal(result.color,"#14b8a6");
-    else if (now < 130) assert.equal(result.color,"#ef4444");
+    else if (now < 130) assert.equal(result.color,"#a855f7");
     assert.equal(result.label.includes("Bewegung"),active);
     assert.doesNotMatch(result.label,/Bestätigter Alarm/);
   }
@@ -231,9 +231,9 @@ test("the active-to-recent transition never clears text or red color when HA is 
     assert.equal(panel._sensorLabel(sensor,true,now),"Kürzlich");
     const result=display(panel,now);
     assert.match(result.label,/Bewegung/);
-    assert.equal(result.color,"#ef4444");
+    assert.equal(result.color,"#a855f7");
   }
-  const ended=display(panel,150.1);
+  const ended=display(panel,250.1);
   assert.doesNotMatch(ended.label,/Bewegung/);
   assert.equal(ended.color,"#14b8a6");
   assert.equal(panel._sensorLabel(sensor,true,130.1),"Ruhig");
@@ -246,9 +246,9 @@ test("display age follows the received server clock in either clock direction an
     receive(panel,serverTime,100);
     assert.equal(panel._sensorLabel(sensor,true,100),"Kürzlich");
     assert.match(display(panel,129.9).label,/Bewegung/);
-    assert.doesNotMatch(display(panel,150).label,/Bewegung/);
+    assert.doesNotMatch(display(panel,250).label,/Bewegung/);
     assert.equal(panel._sensorLabel(sensor,true,130.1),"Ruhig");
-    assert.equal(display(panel,200).color,"#14b8a6");
+    assert.equal(display(panel,260).color,"#14b8a6");
   }
 });
 
@@ -306,7 +306,7 @@ test("outdoor display settings remain independent of interior motion",()=>{
   assert.equal(display(panel,200).color,"#14b8a6");
 });
 
-test("Hue (10s) and Shelly (30s) equalize to identical 30s solid red + 20s smooth fade", () => {
+test("Hue (10s) and Shelly (30s) equalize to identical 30s solid purple + 120s smooth fade", () => {
   const panel = Object.create(Panel.prototype);
   panel._displayClockOffset = 0;
   panel.data = {
@@ -335,25 +335,27 @@ test("Hue (10s) and Shelly (30s) equalize to identical 30s solid red + 20s smoot
     },
   };
 
-  // At t=129: Hue already went off at 110 (still solid red via 20s compensation), Shelly is still hardware-ON until 130
+  // At t=129: Hue already went off at 110 (still solid purple via 20s compensation), Shelly is still hardware-ON until 130
   panel.data.status.raw["binary_sensor.shelly"] = true;
   panel.data.status.last_active["binary_sensor.shelly"] = 100;
-  assert.equal(panel._roomPresentation("hue_room", 129).color, "#ef4444");
-  assert.equal(panel._roomPresentation("shelly_room", 129).color, "#ef4444");
+  assert.equal(panel._roomPresentation("hue_room", 129).color, "#a855f7");
+  assert.equal(panel._roomPresentation("shelly_room", 129).color, "#a855f7");
 
   // At t=130: Shelly goes off (last_active=130, sensor_hold=30 -> 0s extra hold).
-  // Both begin fading at exact t=130 -> identical mid-fade color at t=140!
+  // Both begin fading at exact t=130 -> identical mid-fade intensity at t=190 (60s into 120s fade)!
   panel.data.status.raw["binary_sensor.shelly"] = false;
   panel.data.status.last_active["binary_sensor.shelly"] = 130;
-  const hueMid = panel._roomPresentation("hue_room", 140);
-  const shellyMid = panel._roomPresentation("shelly_room", 140);
+  const hueMid = panel._roomPresentation("hue_room", 190);
+  const shellyMid = panel._roomPresentation("shelly_room", 190);
   assert.equal(hueMid.color, shellyMid.color);
-  assert.notEqual(hueMid.color, "#ef4444");
+  assert.equal(hueMid.overlayColor, "#a855f7");
+  assert.ok(Math.abs(hueMid.overlayIntensity - 0.5) < 0.001);
+  assert.notEqual(hueMid.color, "#a855f7");
   assert.notEqual(hueMid.color, "#14b8a6");
 
-  // Both calm teal at t=150 (30s solid + 20s fade complete)
-  assert.equal(panel._roomPresentation("hue_room", 150).color, "#14b8a6");
-  assert.equal(panel._roomPresentation("shelly_room", 150).color, "#14b8a6");
+  // Both calm teal at t=250 (30s solid + 120s fade complete)
+  assert.equal(panel._roomPresentation("hue_room", 250).color, "#14b8a6");
+  assert.equal(panel._roomPresentation("shelly_room", 250).color, "#14b8a6");
 });
 
 test("connected neighbor handoff fades old room in 10s even while Shelly stays ON, unconnected room tracks second person", () => {
@@ -393,22 +395,22 @@ test("connected neighbor handoff fades old room in 10s even while Shelly stays O
     },
   };
 
-  // At t=110 (5s after Wohnzimmer triggered): Flur is halfway faded, Wohnzimmer & HWR are both solid red!
+  // At t=110 (5s after Wohnzimmer triggered): Flur is halfway faded, Wohnzimmer & HWR are both solid purple!
   const flurMid = panel._roomPresentation("flur", 110);
-  assert.notEqual(flurMid.color, "#ef4444");
+  assert.notEqual(flurMid.color, "#a855f7");
   assert.notEqual(flurMid.color, "#14b8a6");
-  assert.equal(panel._roomPresentation("wohn", 110).color, "#ef4444");
-  assert.equal(panel._roomPresentation("hwr", 110).color, "#ef4444");
+  assert.equal(panel._roomPresentation("wohn", 110).color, "#a855f7");
+  assert.equal(panel._roomPresentation("hwr", 110).color, "#a855f7");
 
   // At t=115..135: Wohn & HWR go off at 115/116, Flur Shelly is STILL hardware-ON until 130,
-  // yet Flur is completely calm at t=115 while Wohn & HWR stay solid red until 135/136!
+  // yet Flur is completely calm at t=115 while Wohn & HWR stay solid purple until 135/136!
   panel.data.status.raw["binary_sensor.wohn"] = false;
   panel.data.status.last_active["binary_sensor.wohn"] = 115;
   panel.data.status.raw["binary_sensor.hwr"] = false;
   panel.data.status.last_active["binary_sensor.hwr"] = 116;
   assert.equal(panel._roomPresentation("flur", 115).color, "#14b8a6");
-  assert.equal(panel._roomPresentation("wohn", 134).color, "#ef4444");
-  assert.equal(panel._roomPresentation("hwr", 135).color, "#ef4444");
+  assert.equal(panel._roomPresentation("wohn", 134).color, "#a855f7");
+  assert.equal(panel._roomPresentation("hwr", 135).color, "#a855f7");
 });
 
 test("sibling room zones inside the same room hand off over 10s when person moves between zones", () => {

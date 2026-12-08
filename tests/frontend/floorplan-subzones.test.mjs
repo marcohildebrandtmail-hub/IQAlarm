@@ -115,8 +115,8 @@ test("motion on one zoned sensor lights only that zone red while keeping the res
   const badge = panel._roomPresentation("bedroom", 200);
   const {roomPresentation, zoneStates} = evaluateRoomZones(panel, plan, "bedroom", 200, badge);
 
-  // Room badge still shows room-level motion
-  assert.equal(badge.color, "#ef4444");
+  // Room badge still shows room-level motion (purple in disarmed view)
+  assert.equal(badge.color, "#a855f7");
   assert.ok(badge.subLines.some(line => line.text === "Bewegung"));
 
   // Parent room polygon stays calm teal
@@ -126,11 +126,11 @@ test("motion on one zoned sensor lights only that zone red while keeping the res
   const left = zoneStates.find(s => s.zone.id === "z_left");
   const right = zoneStates.find(s => s.zone.id === "z_right");
   assert.equal(left.visible, true);
-  assert.equal(left.color, "#ef4444");
+  assert.equal(left.color, "#a855f7");
   assert.equal(right.visible, false);
 
   const leftSvg = roomZoneLiveSVG(plan, left.zone, left);
-  assert.match(leftSvg, /fill="#ef4444"/);
+  assert.match(leftSvg, /fill="#a855f7"/);
   assert.match(leftSvg, /stroke-opacity="\.95"/);
   assert.doesNotMatch(leftSvg, /<text/);
 });
@@ -143,7 +143,7 @@ test("unassigned room sensor still highlights the whole room alongside an active
   assert.equal(roomPresentation.color, "#f59e0b");
   assert.equal(roomPresentation.activeAlert, true);
   assert.equal(zoneStates.find(s => s.zone.id === "z_left").visible, true);
-  assert.equal(zoneStates.find(s => s.zone.id === "z_left").color, "#ef4444");
+  assert.equal(zoneStates.find(s => s.zone.id === "z_left").color, "#a855f7");
   assert.equal(zoneStates.find(s => s.zone.id === "z_right").visible, false);
 });
 
@@ -190,10 +190,10 @@ test("armed recognition fades the active sub-zone out smoothly before expiry", (
   assert.ok(Math.abs(fadingRight.fadeSeconds - 1) < 0.001);
 });
 
-test("renderLiveFloorplan for dashboard card renders active sub-zone red and parent room calm", () => {
+test("renderLiveFloorplan for dashboard card renders active disarmed sub-zone purple and parent room calm", () => {
   const panel = makePanel({rightRaw: true, rightLast: 200});
   const result = panelModule.renderLiveFloorplan(panel.data, plan, {now: 200});
   assert.match(result.svg, /data-room="bedroom"[\s\S]*?fill="#14b8a6"/);
-  assert.match(result.svg, /data-room-zone="z_right"[\s\S]*?fill="#ef4444" fill-opacity="\.32"/);
+  assert.match(result.svg, /data-room-zone="z_right"[\s\S]*?fill="#a855f7" fill-opacity="\.32"/);
   assert.match(result.svg, /data-room-zone="z_left"[\s\S]*?fill-opacity="0"/);
 });

@@ -1,17 +1,17 @@
-import {sensorTypeField, sensorTypeChoices, setSensorType, sensorListGroup, isSensorInput, suggestedSensorType, createSensor, SENSOR_TYPES} from "./sensor-types.js?v=2.18.0";
-import {insideRoomChoices, outsideInsideControls, outsideInsideSVG, renderOutsideInside, setOutsideInside} from "./outside-inside.js?v=2.18.0";
-import {openRobotDialog, readRobotForm, renderCoverage, updateRobotStatuses} from "./robots.js?v=2.18.0";
-import {TOPOLOGY_CSS, connectionEditor, imageControls, roomConnections, setRoomConnection} from "./floorplan-topology.js?v=2.18.0";
-import {SUBZONE_EDITOR_CSS, SUBZONE_VIEW_CSS, evaluateRoomZones, roomZoneEditor, roomZoneEditorSVG, roomZoneLiveSVG} from "./floorplan-subzones.js?v=2.18.0";
-import {mixHex, sensorMotionVisual} from "./floorplan-motion.js?v=2.18.0";
-import {LIVE_VIEW_CSS, patchHTML, patchNode, statusRings, triggerRows, recognitionDisplayData, displayedLevel} from "./live-view.js?v=2.18.0";
-import {RULE_SOURCES_CSS, updateRuleSources} from "./rule-sources.js?v=2.18.0";
-import {bindIconFields, iconField, MDI_ICON, roomSymbol, sensorSymbol, symbolHTML} from "./display-icons.js?v=2.18.0";
-import {DraftJournal} from "./floorplan-drafts.js?v=2.18.0";
-import {renderLevels, renderProfiles, renderConfirmationContext, openRuleDialog, readRuleForm, readAutomaticDetection, readPersonDetection, readAlarmEscalation} from "./level-configuration.js?v=2.18.0";
-import "./window-assistant.js?v=2.18.0";
-import {alignPlanZones, buildGraphicZones, graphicViewBox, hasRoomReference, mergePolygons, orthogonalizePolygon, randomId, resolveRoom, roomGroups, roomVisualCenter} from "./floorplan-rooms.js?v=2.18.0";
-/* IQAlarm 2.18.0 · native ES module · no CDN, framework or build required. */
+import {sensorTypeField, sensorTypeChoices, setSensorType, sensorListGroup, isSensorInput, suggestedSensorType, createSensor, SENSOR_TYPES} from "./sensor-types.js?v=2.18.1";
+import {insideRoomChoices, outsideInsideControls, outsideInsideSVG, renderOutsideInside, setOutsideInside} from "./outside-inside.js?v=2.18.1";
+import {openRobotDialog, readRobotForm, renderCoverage, updateRobotStatuses} from "./robots.js?v=2.18.1";
+import {TOPOLOGY_CSS, connectionEditor, imageControls, roomConnections, setRoomConnection} from "./floorplan-topology.js?v=2.18.1";
+import {SUBZONE_EDITOR_CSS, SUBZONE_VIEW_CSS, evaluateRoomZones, roomZoneEditor, roomZoneEditorSVG, roomZoneLiveSVG} from "./floorplan-subzones.js?v=2.18.1";
+import {DISARMED_MOTION_COLOR, mixHex, sensorMotionVisual} from "./floorplan-motion.js?v=2.18.1";
+import {LIVE_VIEW_CSS, patchHTML, patchNode, statusRings, triggerRows, recognitionDisplayData, displayedLevel} from "./live-view.js?v=2.18.1";
+import {RULE_SOURCES_CSS, updateRuleSources} from "./rule-sources.js?v=2.18.1";
+import {bindIconFields, iconField, MDI_ICON, roomSymbol, sensorSymbol, symbolHTML} from "./display-icons.js?v=2.18.1";
+import {DraftJournal} from "./floorplan-drafts.js?v=2.18.1";
+import {renderLevels, renderProfiles, renderConfirmationContext, openRuleDialog, readRuleForm, readAutomaticDetection, readPersonDetection, readAlarmEscalation} from "./level-configuration.js?v=2.18.1";
+import "./window-assistant.js?v=2.18.1";
+import {alignPlanZones, buildGraphicZones, graphicViewBox, hasRoomReference, mergePolygons, orthogonalizePolygon, randomId, resolveRoom, roomGroups, roomVisualCenter} from "./floorplan-rooms.js?v=2.18.1";
+/* IQAlarm 2.18.1 · native ES module · no CDN, framework or build required. */
 const WINDOW_CSS = `.window-group{padding:18px 0;border-bottom:1px solid var(--divider-color,#dce3ec)}.window-inputs{margin:14px 0 0 24px;padding-left:18px;border-left:2px solid var(--divider-color,#dce3ec)}.window-inputs code{display:block;font-size:10px;overflow-wrap:anywhere;color:var(--secondary-text-color,#64758b)}.information{border-color:color-mix(in srgb,var(--primary-color,#2986bb) 25%,transparent)}.information summary,details.banner summary{cursor:pointer;font-size:13px}.information ha-icon{color:var(--primary-color,#2986bb)}`;
 const RECOGNITION_FADE_SECONDS = 1.5;
 const CATEGORIES={information:"Information",warning:"Warnung",alarm:"Alarm",fault:"Störung",isolated:"Isoliert"};
@@ -47,7 +47,7 @@ const selected = (a, b) => a === b ? " selected" : "";
 const options = (items, value = "", blank = "") => `${blank ? `<option value="">${esc(blank)}</option>` : ""}${Object.entries(items).map(([id, label]) => `<option value="${esc(id)}"${selected(id, value)}>${esc(label)}</option>`).join("")}`;
 const date = (epoch) => new Date(epoch * 1000).toLocaleString("de-DE", {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"});
 
-export const FLOORPLAN_VIEW_CSS = `.plan-wrap{position:relative;width:100%;background:var(--primary-background-color,#f3f6fa);border-radius:14px;overflow:hidden;margin-top:16px}.plan-wrap.graphic-mode{background:radial-gradient(circle at 50% 30%,#132846 0%,#08111f 100%);border:1px solid #1e3a5f;box-shadow:inset 0 0 42px #0009}.plan-wrap.template-mode{background:#0b1526;border:1px solid #1e3a5f}.plan-wrap.template-mode image{opacity:.38;filter:grayscale(.35) contrast(1.08)}.plan-wrap svg{display:block;width:100%;height:100%}.plan-wrap polygon{cursor:pointer;stroke-width:2}.plan-wrap .draft{pointer-events:none;fill:#2986bb40;stroke:#38bdf8;stroke-dasharray:6 4}.plan-wrap text{pointer-events:none;paint-order:stroke;stroke:var(--iq-surface);stroke-width:3px;stroke-linejoin:round;fill:var(--primary-text-color,#122);font-weight:650}.plan-wrap g[data-room]{cursor:pointer}.plan-wrap g[data-room]:focus-visible{outline:none}.plan-wrap g[data-room]:focus-visible .room-badge{stroke:#38bdf8;stroke-width:2.6}.plan-wrap g[data-room] text{stroke:#07101d;stroke-width:3.5px;fill:#f8fafc;font-weight:720;letter-spacing:.2px}.plan-wrap g[data-room] .room-sub{fill:#cbd5e1;font-weight:600}.plan-wrap g[data-room] .room-sub.info{fill:#7dd3fc;font-weight:650}.plan-wrap g[data-room] .room-sub.warn{fill:#fbbf24;font-weight:650}.plan-wrap g[data-room] .room-sub.alert{fill:#f87171;font-weight:700}.plan-wrap .room-corner,.plan-wrap .room-glow,.plan-wrap .room-inner,.plan-wrap .room-link{pointer-events:none}.plan-wrap .room-label-group{cursor:grab;touch-action:none;user-select:none}.plan-wrap .room-label-group .room-badge{pointer-events:all;cursor:grab}.plan-wrap .room-label-group text{pointer-events:none}.plan-wrap .room-label-group:hover .room-badge{stroke:#38bdf8;stroke-width:2.4;filter:drop-shadow(0 0 8px #38bdf8aa)}.plan-wrap .room-label-group.dragging{cursor:grabbing;opacity:.88}.plan-wrap .room-label-group.dragging .room-badge{cursor:grabbing}.plan-wrap .room-label-group:focus-visible{outline:none}.plan-wrap .room-label-group:focus-visible .room-badge{stroke:#38bdf8;stroke-width:2.6}.plan-wrap .room-label-group.active-positioning .room-badge{stroke:#38bdf8;stroke-width:3.2;filter:drop-shadow(0 0 14px #38bdf8);animation:pulse-badge 1.4s infinite}
+export const FLOORPLAN_VIEW_CSS = `.plan-wrap{position:relative;width:100%;background:var(--primary-background-color,#f3f6fa);border-radius:14px;overflow:hidden;margin-top:16px}.plan-wrap.graphic-mode{background:radial-gradient(circle at 50% 30%,#132846 0%,#08111f 100%);border:1px solid #1e3a5f;box-shadow:inset 0 0 42px #0009}.plan-wrap.template-mode{background:#0b1526;border:1px solid #1e3a5f}.plan-wrap.template-mode image{opacity:.38;filter:grayscale(.35) contrast(1.08)}.plan-wrap svg{display:block;width:100%;height:100%}.plan-wrap polygon{cursor:pointer;stroke-width:2}.plan-wrap .draft{pointer-events:none;fill:#2986bb40;stroke:#38bdf8;stroke-dasharray:6 4}.plan-wrap text{pointer-events:none;paint-order:stroke;stroke:var(--iq-surface);stroke-width:3px;stroke-linejoin:round;fill:var(--primary-text-color,#122);font-weight:650}.plan-wrap g[data-room]{cursor:pointer}.plan-wrap g[data-room]:focus-visible{outline:none}.plan-wrap g[data-room]:focus-visible .room-badge{stroke:#38bdf8;stroke-width:2.6}.plan-wrap g[data-room] text{stroke:#07101d;stroke-width:3.5px;fill:#f8fafc;font-weight:720;letter-spacing:.2px}.plan-wrap g[data-room] .room-sub{fill:#cbd5e1;font-weight:600}.plan-wrap g[data-room] .room-sub.info{fill:#7dd3fc;font-weight:650}.plan-wrap g[data-room] .room-sub.warn{fill:#fbbf24;font-weight:650}.plan-wrap g[data-room] .room-sub.alert{fill:#f87171;font-weight:700}.plan-wrap g[data-room] .room-sub.motion{fill:#c084fc;font-weight:700}.plan-wrap .room-corner,.plan-wrap .room-glow,.plan-wrap .room-inner,.plan-wrap .room-link{pointer-events:none}.plan-wrap .room-label-group{cursor:grab;touch-action:none;user-select:none}.plan-wrap .room-label-group .room-badge{pointer-events:all;cursor:grab}.plan-wrap .room-label-group text{pointer-events:none}.plan-wrap .room-label-group:hover .room-badge{stroke:#38bdf8;stroke-width:2.4;filter:drop-shadow(0 0 8px #38bdf8aa)}.plan-wrap .room-label-group.dragging{cursor:grabbing;opacity:.88}.plan-wrap .room-label-group.dragging .room-badge{cursor:grabbing}.plan-wrap .room-label-group:focus-visible{outline:none}.plan-wrap .room-label-group:focus-visible .room-badge{stroke:#38bdf8;stroke-width:2.6}.plan-wrap .room-label-group.active-positioning .room-badge{stroke:#38bdf8;stroke-width:3.2;filter:drop-shadow(0 0 14px #38bdf8);animation:pulse-badge 1.4s infinite}
 @keyframes pulse-room-glow{0%,100%{fill-opacity:.34;stroke-opacity:.44}50%{fill-opacity:.10;stroke-opacity:.16}}
 @keyframes pulse-room-badge{0%,100%{stroke-width:2.6px;filter:drop-shadow(0 0 10px currentColor)}50%{stroke-width:1.5px;filter:drop-shadow(0 0 2px currentColor)}}
 .plan-wrap .room-glow.anim-pulse{animation:pulse-room-glow 1.5s ease-in-out infinite}
@@ -1528,9 +1528,11 @@ class IQAlarmPanel extends HTMLElement {
     }
 
     const confirmed=timed?recognition?.confirmed:status.confirmed&&isArmed;
-    const solidBreach = Boolean(confirmed || (showMotion && info.interactionText) || (showCamera && info.cameraText));
-    const motionOnlyFading = !timed && !solidBreach && Boolean(showMotion && info.motionText && info.motionFading && info.motionIntensity < 0.999);
-    const hasBreach = Boolean(solidBreach || (showMotion && info.motionText));
+    const redBreach = Boolean(confirmed || (showCamera && info.cameraText) || (isArmed && showMotion && (info.motionText || info.interactionText)));
+    const disarmedMotion = !isArmed && !redBreach && Boolean(showMotion && (info.motionText || info.interactionText));
+    const disarmedIntensity = disarmedMotion ? (info.interactionText ? 1 : (info.motionIntensity ?? 1)) : 0;
+    const motionOnlyFading = disarmedMotion && !info.interactionText && info.motionFading && disarmedIntensity < 0.999;
+    const hasBreach = Boolean(redBreach || disarmedMotion);
     const hasWarning = Boolean((showCamera && info.perimeterMotionText) || (showContact && info.contactText) || (showLock && info.lockText) || info.quarantineText);
     const activeAlert = hasBreach || hasWarning;
     const remaining=recognition?.expires_at==null?null:Math.max(0,recognition.expires_at-now-(this._displayClockOffset||0));
@@ -1539,16 +1541,18 @@ class IQAlarmPanel extends HTMLElement {
     const animClass = shouldAnimate ? " anim-pulse" : "";
     const fallback=fading?this._armedRoomRecognition(room,now+remaining+.00001):null;
     const fallbackColor=!fallback?"#14b8a6":fallback.confirmed||fallback.sources.some(source=>["interior_motion","interior_mmwave","perimeter_camera"].includes(source.role))?"#ef4444":"#f59e0b";
-    const fadeBaseColor = hasWarning ? "#f59e0b" : "#14b8a6";
+    const baseColor = hasWarning ? "#f59e0b" : "#14b8a6";
     const color = fading
       ? fallbackColor
-      : motionOnlyFading
-        ? mixHex(fadeBaseColor, "#ef4444", info.motionIntensity)
-        : hasBreach
-          ? "#ef4444"
-          : (hasWarning ? "#f59e0b" : "#14b8a6");
+      : redBreach
+        ? "#ef4444"
+        : disarmedMotion
+          ? (disarmedIntensity >= 0.999 ? DISARMED_MOTION_COLOR : mixHex(baseColor, DISARMED_MOTION_COLOR, disarmedIntensity))
+          : baseColor;
+    const overlayColor = disarmedMotion ? DISARMED_MOTION_COLOR : null;
+    const overlayIntensity = disarmedMotion ? disarmedIntensity : 0;
     const glowOpacity = motionOnlyFading
-      ? String(Math.round((0.14 + 0.12 * info.motionIntensity) * 1000) / 1000).replace(/^0\./, ".")
+      ? String(Math.round((0.14 + 0.12 * disarmedIntensity) * 1000) / 1000).replace(/^0\./, ".")
       : (activeAlert ? ".26" : ".14");
     const fillId = hasBreach ? "alert" : (hasWarning ? "warn" : "ok");
     const subLines = [];
@@ -1562,7 +1566,7 @@ class IQAlarmPanel extends HTMLElement {
     if (info.interactionText && showMotion) subLines.push({text: info.interactionText, kind: "interaction"});
     if (info.quarantineText) subLines.push({text: info.quarantineText, kind: "quarantine"});
     subLines.sort((a,b)=>Number(a.text==="Potenziell unsicher")-Number(b.text==="Potenziell unsicher"));
-    return {info, isArmed, hasBreach, activeAlert, animClass, color, glowOpacity, fillId, subLines,
+    return {info, isArmed, hasBreach, redBreach, activeAlert, animClass, color, baseColor, overlayColor, overlayIntensity, glowOpacity, fillId, subLines,
       fadeSeconds:timed?(fading?remaining:recognition?RECOGNITION_FADE_SECONDS:0):(motionOnlyFading?1.05:RECOGNITION_FADE_SECONDS)};
   }
 
@@ -1605,12 +1609,22 @@ class IQAlarmPanel extends HTMLElement {
   }
 
   _zoneSVG(plan,room,points,graphic = false,scale = 1,presentation = this._roomPresentation(room)) {
-    const {activeAlert, animClass, color, fillId} = presentation;
+    const {activeAlert, animClass, color, overlayColor, overlayIntensity = 0} = presentation;
     const roomName = this.data.config.rooms[room]?.name || room;
     const base = Math.max(plan.width,plan.height)*scale;
     const ptsAttr = points.map(([x,y]) => `${Math.round(x*plan.width*10)/10},${Math.round(y*plan.height*10)/10}`).join(" ");
+    const fmtOp = v => (v <= 0.001 ? "0" : String(Math.round(Math.min(1, v) * 1000) / 1000).replace(/^0\./, "."));
+    const hasAlphaFade = Boolean(overlayColor && overlayIntensity > 0 && overlayIntensity < 0.999);
+    const polyColor = hasAlphaFade ? (presentation.baseColor || "#14b8a6") : color;
+    const baseScale = hasAlphaFade ? Math.max(0.15, 1 - 0.85 * overlayIntensity) : 1;
+    const glowOp = hasAlphaFade ? fmtOp(0.14 * baseScale) : (presentation.glowOpacity ?? (activeAlert ? ".26" : ".14"));
+    const mainOp = hasAlphaFade ? fmtOp(0.15 * baseScale) : ".15";
+    const ovColor = overlayColor || DISARMED_MOTION_COLOR;
+    const ovGlowOp = hasAlphaFade ? fmtOp(0.28 * overlayIntensity) : "0";
+    const ovMainOp = hasAlphaFade ? fmtOp(0.22 * overlayIntensity) : "0";
+    const ovStrokeOp = hasAlphaFade ? fmtOp(overlayIntensity) : "0";
     const corners = graphic ? points.map(([x,y]) => `<circle class="room-corner" cx="${Math.round(x*plan.width*10)/10}" cy="${Math.round(y*plan.height*10)/10}" r="${Math.max(2.2,base*.0035)}" fill="${color}" fill-opacity=".85"/>`).join("") : "";
-    return `<g data-room="${esc(room)}" style="--room-fade-duration:${presentation.fadeSeconds??1.5}s" ${this.readOnlyFloorplan?"":"role=\"button\" tabindex=\"0\" "}aria-label="${esc([roomName,...presentation.subLines.map(line => line.text)].join(": "))}"><polygon class="room-glow${animClass}" points="${ptsAttr}" fill="${color}" fill-opacity="${presentation.glowOpacity ?? (activeAlert ? ".26" : ".14")}" stroke="${color}" stroke-width="${activeAlert ? 8 : 5}" stroke-opacity=".28" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon points="${ptsAttr}" fill="${color}" fill-opacity=".15" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon class="room-inner" points="${ptsAttr}" fill="none" stroke="#e2f1ff" stroke-opacity=".32" stroke-width="1" stroke-dasharray="5 4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${corners}</g>`;
+    return `<g data-room="${esc(room)}" style="--room-fade-duration:${presentation.fadeSeconds??1.5}s" ${this.readOnlyFloorplan?"":"role=\"button\" tabindex=\"0\" "}aria-label="${esc([roomName,...presentation.subLines.map(line => line.text)].join(": "))}"><polygon class="room-glow${animClass}" points="${ptsAttr}" fill="${polyColor}" fill-opacity="${glowOp}" stroke="${polyColor}" stroke-width="${activeAlert && !hasAlphaFade ? 8 : 5}" stroke-opacity=".28" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon points="${ptsAttr}" fill="${polyColor}" fill-opacity="${mainOp}" stroke="${polyColor}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon class="room-glow" points="${ptsAttr}" fill="${ovColor}" fill-opacity="${ovGlowOp}" stroke="${ovColor}" stroke-width="${hasAlphaFade ? 8 : 0}" stroke-opacity="${hasAlphaFade ? fmtOp(0.32 * overlayIntensity) : "0"}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon class="room-inner" points="${ptsAttr}" fill="${ovColor}" fill-opacity="${ovMainOp}" stroke="${ovColor}" stroke-width="2.5" stroke-opacity="${ovStrokeOp}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon class="room-inner" points="${ptsAttr}" fill="none" stroke="#e2f1ff" stroke-opacity=".32" stroke-width="1" stroke-dasharray="5 4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${corners}</g>`;
   }
 
   _zoneLabelSVG(plan,room,points,graphic = false,scale = 1,presentation = this._roomPresentation(room)) {
@@ -1638,7 +1652,8 @@ class IQAlarmPanel extends HTMLElement {
       let fillClass = "room-sub";
       if(l.kind === "information")fillClass="room-sub info";
       else if (l.kind !== "quiet") {
-        if (hasBreach) fillClass = "room-sub alert";
+        if (presentation.redBreach) fillClass = "room-sub alert";
+        else if (hasBreach) fillClass = "room-sub motion";
         else if (isArmed) fillClass = "room-sub warn";
         else fillClass = "room-sub info";
       }
