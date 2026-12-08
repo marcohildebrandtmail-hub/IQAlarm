@@ -3,6 +3,7 @@
 export const MOTION_SOLID_SECONDS = 30;
 export const MOTION_FADE_SECONDS = 120;
 export const MOTION_HANDOFF_FADE_SECONDS = 10;
+export const MOTION_LABEL_EARLY_HIDE_SECONDS = 15;
 export const DISARMED_MOTION_COLOR = "#a855f7";
 const DEFAULT_SENSOR_HOLD_SECONDS = 10;
 
@@ -80,11 +81,11 @@ function findHandoffTime(panel, sensor, triggeredAt, at, plan) {
 export function sensorMotionVisual(panel, sensor, now = Date.now() / 1000, plan = null) {
   const status = panel.data?.status || {};
   if (!isTrackableMotionSensor(sensor, status)) {
-    return {active: false, fading: false, intensity: 0, handedOff: false};
+    return {active: false, fading: false, intensity: 0, handedOff: false, showLabel: false};
   }
   const id = sensor.entity_id;
   const raw = status.raw?.[id];
-  if (raw == null) return {active: false, fading: false, intensity: 0, handedOff: false};
+  if (raw == null) return {active: false, fading: false, intensity: 0, handedOff: false, showLabel: false};
 
   const serverTime = status.server_time;
   const at = now + (panel._displayClockOffset || 0);
@@ -93,23 +94,24 @@ export function sensorMotionVisual(panel, sensor, now = Date.now() / 1000, plan 
   const refTrigger = triggeredAt ?? lastActive;
 
   if (raw !== true && lastActive === null) {
-    return {active: false, fading: false, intensity: 0, handedOff: false};
+    return {active: false, fading: false, intensity: 0, handedOff: false, showLabel: false};
   }
 
   // Topology-aware handoff to a directly connected room or sibling zone in the same room.
   const handoffAt = findHandoffTime(panel, sensor, refTrigger, at, plan);
   if (handoffAt !== null) {
     const elapsed = Math.max(0, at - handoffAt);
-    if (elapsed >= MOTION_HANDOFF_FADE_SECONDS) {
-      return {active: false, fading: false, intensity: 0, handedOff: true};
+    const remaining = MOTION_HANDOFF_FADE_SECONDS - elapsed;
+    if (remaining <= 0) {
+      return {active: false, fading: false, intensity: 0, handedOff: true, showLabel: false};
     }
-    const intensity = Math.max(0, Math.min(1, 1 - elapsed / MOTION_HANDOFF_FADE_SECONDS));
-    return {active: true, fading: true, intensity, handedOff: true};
+    const intensity = Math.max(0, Math.min(1, remaining / MOTION_HANDOFF_FADE_SECONDS));
+    return {active: true, fading: true, intensity, handedOff: true, showLabel: remaining > MOTION_LABEL_EARLY_HIDE_SECONDS};
   }
 
-  // Still actively detecting motion/presence: always solid bright red.
+  // Still actively detecting motion/presence: always solid bright purple with label.
   if (raw === true) {
-    return {active: true, fading: false, intensity: 1, handedOff: false};
+    return {active: true, fading: false, intensity: 1, handedOff: false, showLabel: true};
   }
 
   // Equalize hardware hold times (e.g. Hue ~10 s + 20 s = 30 s, Shelly 30 s + 0 s = 30 s).
@@ -121,16 +123,17 @@ export function sensorMotionVisual(panel, sensor, now = Date.now() / 1000, plan 
   const solidUntil = triggeredAt !== null
     ? Math.max(triggeredAt + MOTION_SOLID_SECONDS, lastActive + extraHold)
     : lastActive + extraHold;
+  const endAt = solidUntil + MOTION_FADE_SECONDS;
+  const remaining = endAt - at;
 
   if (at < solidUntil) {
-    return {active: true, fading: false, intensity: 1, handedOff: false};
+    return {active: true, fading: false, intensity: 1, handedOff: false, showLabel: remaining > MOTION_LABEL_EARLY_HIDE_SECONDS};
   }
-  const fadeElapsed = at - solidUntil;
-  if (fadeElapsed < MOTION_FADE_SECONDS) {
-    const intensity = Math.max(0, Math.min(1, 1 - fadeElapsed / MOTION_FADE_SECONDS));
-    return {active: true, fading: true, intensity, handedOff: false};
+  if (remaining > 0) {
+    const intensity = Math.max(0, Math.min(1, remaining / MOTION_FADE_SECONDS));
+    return {active: true, fading: true, intensity, handedOff: false, showLabel: remaining > MOTION_LABEL_EARLY_HIDE_SECONDS};
   }
-  return {active: false, fading: false, intensity: 0, handedOff: false};
+  return {active: false, fading: false, intensity: 0, handedOff: false, showLabel: false};
 }
 
 export function mixHex(fromHex, toHex, factor) {

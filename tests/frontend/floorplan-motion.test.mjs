@@ -353,7 +353,12 @@ test("Hue (10s) and Shelly (30s) equalize to identical 30s solid purple + 120s s
   assert.notEqual(hueMid.color, "#a855f7");
   assert.notEqual(hueMid.color, "#14b8a6");
 
-  // Both calm teal at t=250 (30s solid + 120s fade complete)
+  // Both calm teal at t=250 (30s solid + 120s fade complete); label hides 15s earlier at t=235 while color still fades
+  assert.ok(panel._roomPresentation("hue_room", 234.9).subLines.some(l => l.text === "Bewegung"));
+  const hueLateFade = panel._roomPresentation("hue_room", 235);
+  assert.equal(hueLateFade.subLines.some(l => l.text === "Bewegung"), false);
+  assert.ok(hueLateFade.overlayIntensity > 0);
+  assert.notEqual(hueLateFade.color, "#14b8a6");
   assert.equal(panel._roomPresentation("hue_room", 250).color, "#14b8a6");
   assert.equal(panel._roomPresentation("shelly_room", 250).color, "#14b8a6");
 });
@@ -395,11 +400,13 @@ test("connected neighbor handoff fades old room in 10s even while Shelly stays O
     },
   };
 
-  // At t=110 (5s after Wohnzimmer triggered): Flur is halfway faded, Wohnzimmer & HWR are both solid purple!
+  // At t=110 (5s after Wohnzimmer triggered): Flur is halfway faded (without "Bewegung" text since remaining <= 15s), Wohnzimmer & HWR are both solid purple!
   const flurMid = panel._roomPresentation("flur", 110);
   assert.notEqual(flurMid.color, "#a855f7");
   assert.notEqual(flurMid.color, "#14b8a6");
+  assert.equal(flurMid.subLines.some(l => l.text === "Bewegung"), false);
   assert.equal(panel._roomPresentation("wohn", 110).color, "#a855f7");
+  assert.equal(panel._roomPresentation("wohn", 110).subLines.some(l => l.text === "Bewegung"), true);
   assert.equal(panel._roomPresentation("hwr", 110).color, "#a855f7");
 
   // At t=115..135: Wohn & HWR go off at 115/116, Flur Shelly is STILL hardware-ON until 130,
