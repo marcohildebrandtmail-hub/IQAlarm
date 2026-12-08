@@ -52,6 +52,8 @@ class CorrelationEngine:
         self.change_sources: dict[str, bool | None] = {}
         self.activity_until: dict[str, float] = {}
         self.last_active: dict[str, float] = {}
+        self.last_triggered: dict[str, float] = {}
+        self.sensor_hold: dict[str, float] = {}
         self.edges: dict[str, deque[float]] = defaultdict(lambda: deque(maxlen=101))
         self.debouncing: dict[str, float] = {}
         self.quarantine: dict[str, dict] = {}
@@ -425,6 +427,7 @@ class CorrelationEngine:
         for key in mask:
             self.debouncing.pop(key, None)
             self.last_active.pop(key, None)
+            self.last_triggered.pop(key, None)
         for values in (
             self.rule_pending,
             self.rule_confirmations,
@@ -791,6 +794,16 @@ class CorrelationEngine:
             )
         ):
             self.last_active[entity_id] = now
+            if sensor.activation_mode not in ("change", "press"):
+                if active is True and old is not True:
+                    self.last_triggered[entity_id] = now
+                elif old is True and active is False and entity_id in self.last_triggered:
+                    duration = now - self.last_triggered[entity_id]
+                    if 0.5 <= duration <= 120.0:
+                        previous_hold = self.sensor_hold.get(entity_id)
+                        self.sensor_hold[entity_id] = (
+                            duration if previous_hold is None else min(previous_hold, duration)
+                        )
         if entity_id in self.robot_waiting and active is False:
             self.robot_waiting.remove(entity_id)
             self._log(
@@ -2249,6 +2262,12 @@ class CorrelationEngine:
             "last_active": {
                 eid: round(t, 2) for eid, t in self.last_active.items() if now - t <= 300
             },
+            "last_triggered": {
+                eid: round(t, 2) for eid, t in self.last_triggered.items() if now - t <= 300
+            },
+            "sensor_hold": {
+                eid: round(v, 1) for eid, v in self.sensor_hold.items() if eid in self.sensors
+            },
             "rooms": {r: self.room_status(r, now) for r in self.config.rooms},
             "events": [e.to_dict() for e in list(self.events)[:50]],
             "breach_chain": [asdict(e) for e in self.breach_chain] if is_active else [],
@@ -2273,6 +2292,8 @@ class CorrelationEngine:
             "last_profile_id": self.last_profile_id,
             "quarantine": self.quarantine,
             "last_active": self.last_active.copy(),
+            "last_triggered": self.last_triggered.copy(),
+            "sensor_hold": self.sensor_hold.copy(),
             "activity_until": self.activity_until.copy(),
             "change_sources": self.change_sources.copy(),
             "pending_until": self.pending_until,
@@ -2362,6 +2383,19 @@ class CorrelationEngine:
         }
         self.last_active = {
             eid: float(t) for eid, t in data.get("last_active", {}).items() if now - float(t) <= 300
+        }
+        self.last_triggered = {
+            eid: float(t)
+            for eid, t in data.get("last_triggered", {}).items()
+            if now - float(t) <= 300
+        }
+        self.sensor_hold = {
+            eid: float(v)
+            for eid, v in data.get("sensor_hold", {}).items()
+            if eid in self.sensors
+            and type(v) in (int, float)
+            and math.isfinite(float(v))
+            and 0.5 <= float(v) <= 120.0
         }
         for key, sensor in self.sensors.items():
             if sensor.activation_mode not in ("change", "press"):

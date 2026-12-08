@@ -1,9 +1,14 @@
 /* Purely visual sub-zones inside rooms on a floorplan; never affects alarm logic. */
-import {roomVisualCenter} from "./floorplan-rooms.js?v=2.17.0";
+import {roomVisualCenter} from "./floorplan-rooms.js?v=2.18.0";
+import {mixHex, sensorMotionVisual} from "./floorplan-motion.js?v=2.18.0";
 
-const FLOORPLAN_MOTION_HOLD_SECONDS = 15;
 const RECOGNITION_FADE_SECONDS = 1.5;
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const fmtOpacity = value => {
+  const clamped = Math.max(0, Math.min(1, value));
+  if (clamped <= 0.001) return "0";
+  return String(Math.round(clamped * 1000) / 1000).replace(/^0\./, ".");
+};
 
 export const SUBZONE_VIEW_CSS = `
 .plan-wrap .room-subzone-live{pointer-events:none}
@@ -26,10 +31,21 @@ export function planRoomZones(plan, roomId = null) {
   return entries.sort((a, b) => (a.room_id || "").localeCompare(b.room_id || "", "de") || (a.name || "").localeCompare(b.name || "", "de"));
 }
 
-function setSeverity(map, id, severity) {
-  if (!id || !severity) return;
-  if (map.get(id) === "alert") return;
-  map.set(id, severity);
+function setActivity(map, id, severity, intensity = 1, fading = false) {
+  if (!id || !severity || intensity <= 0) return;
+  const prev = map.get(id);
+  if (!prev) {
+    map.set(id, {severity, intensity, fading});
+    return;
+  }
+  if (prev.severity === "alert" && severity !== "alert") return;
+  if (severity === "alert" && prev.severity !== "alert") {
+    map.set(id, {severity, intensity, fading});
+    return;
+  }
+  if (intensity > prev.intensity || (intensity === prev.intensity && !fading && prev.fading)) {
+    map.set(id, {severity, intensity, fading});
+  }
 }
 
 function collectRecognition(recognition) {
@@ -39,7 +55,7 @@ function collectRecognition(recognition) {
   const hasConfirmedAlarm = Boolean(recognition?.confirmed);
   for (const source of recognition?.sources || []) {
     const severity = ["interior_motion", "interior_mmwave", "perimeter_camera"].includes(source.role) ? "alert" : "warn";
-    if (source.entity_id) setSeverity(severities, source.entity_id, severity);
+    if (source.entity_id) setActivity(severities, source.entity_id, severity, 1, false);
     else if (severity === "alert") hasUnzonedAlert = true;
     else hasUnzonedWarn = true;
   }
@@ -47,7 +63,7 @@ function collectRecognition(recognition) {
   return {severities, hasUnzonedAlert, hasUnzonedWarn, hasConfirmedAlarm};
 }
 
-function collectLiveRoomSensors(panel, room, now) {
+function collectLiveRoomSensors(panel, room, now, plan) {
   const status = panel.data.status?.rooms?.[room] || {};
   const isArmed = Boolean(panel.data.status?.active);
   const settings = panel.data.config?.settings || {};
@@ -69,40 +85,39 @@ function collectLiveRoomSensors(panel, room, now) {
     for (const id of new Set(activePerimeterIds)) {
       const s = panel._sensorRecord(id);
       if (!s || s.enabled === false || raw[s.entity_id] !== true) continue;
-      setSeverity(severities, id, s.role === "perimeter_camera" ? "alert" : "warn");
+      setActivity(severities, id, s.role === "perimeter_camera" ? "alert" : "warn", 1, false);
     }
   }
 
   if (showContact) {
     for (const id of status.open || []) {
       const s = panel._sensorRecord(id);
-      if (s ? s.role === "entry_contact" : !id.startsWith("lock.")) setSeverity(severities, id, "warn");
+      if (s ? s.role === "entry_contact" : !id.startsWith("lock.")) setActivity(severities, id, "warn", 1, false);
     }
   }
 
   if (showLock) {
     for (const id of status.open || []) {
       const s = panel._sensorRecord(id);
-      if (s ? s.role === "lock_contact" : id.startsWith("lock.")) setSeverity(severities, id, "warn");
+      if (s ? s.role === "lock_contact" : id.startsWith("lock.")) setActivity(severities, id, "warn", 1, false);
     }
   }
 
   if (showMotion) {
-    for (const id of status.motion || []) setSeverity(severities, id, "alert");
-    for (const s of roomSensors) {
-      if (
-        !panel.data.status.robot_paused_sensors?.includes(s.entity_id) &&
-        !["change", "press"].includes(s.activation_mode) &&
-        ["interior_motion", "interior_mmwave"].includes(s.role) &&
-        raw[s.entity_id] === false &&
-        panel._activityAge(s.entity_id, now) < FLOORPLAN_MOTION_HOLD_SECONDS
-      ) {
-        setSeverity(severities, s.entity_id, "alert");
+    for (const id of status.motion || []) {
+      const s = panel._sensorRecord(id);
+      if (!s || ["change", "press"].includes(s.activation_mode) || s.sensor_kind === "light_switch") {
+        setActivity(severities, id, "alert", 1, false);
       }
+    }
+    for (const s of roomSensors) {
+      if (["change", "press"].includes(s.activation_mode) || !["interior_motion", "interior_mmwave"].includes(s.role)) continue;
+      const visual = sensorMotionVisual(panel, s, now, plan);
+      if (visual.active) setActivity(severities, s.entity_id, "alert", visual.intensity, visual.fading);
     }
   }
 
-  for (const id of status.quarantined || []) setSeverity(severities, id, "warn");
+  for (const id of status.quarantined || []) setActivity(severities, id, "warn", 1, false);
 
   return {
     severities,
@@ -112,25 +127,40 @@ function collectLiveRoomSensors(panel, room, now) {
   };
 }
 
-function zoneSeverity(zone, severities) {
-  let result = null;
+function zoneActivity(zone, severities) {
+  let alert = null;
+  let warn = null;
   for (const sensorId of zone.sensor_ids || []) {
-    const sev = severities.get(sensorId);
-    if (sev === "alert") return "alert";
-    if (sev === "warn") result = "warn";
+    const entry = severities.get(sensorId);
+    if (!entry) continue;
+    if (entry.severity === "alert") {
+      if (!alert || entry.intensity > alert.intensity || (entry.intensity === alert.intensity && !entry.fading && alert.fading)) {
+        alert = entry;
+      }
+    } else if (entry.severity === "warn") {
+      if (!warn || entry.intensity > warn.intensity) warn = entry;
+    }
   }
-  return result;
+  return alert || warn;
 }
 
-function unzonedRoomSeverity(activity, zonedIds) {
-  if (activity.hasConfirmedAlarm || activity.hasUnzonedAlert) return "alert";
-  let warn = activity.hasUnzonedWarn;
-  for (const [id, sev] of activity.severities.entries()) {
-    if (zonedIds.has(id)) continue;
-    if (sev === "alert") return "alert";
-    if (sev === "warn") warn = true;
+function unzonedRoomActivity(activity, zonedIds) {
+  if (activity.hasConfirmedAlarm || activity.hasUnzonedAlert) {
+    return {alert: {severity: "alert", intensity: 1, fading: false}, warn: null};
   }
-  return warn ? "warn" : null;
+  let alert = null;
+  let warn = activity.hasUnzonedWarn ? {severity: "warn", intensity: 1, fading: false} : null;
+  for (const [id, entry] of activity.severities.entries()) {
+    if (zonedIds.has(id)) continue;
+    if (entry.severity === "alert") {
+      if (!alert || entry.intensity > alert.intensity || (entry.intensity === alert.intensity && !entry.fading && alert.fading)) {
+        alert = entry;
+      }
+    } else if (entry.severity === "warn") {
+      if (!warn || entry.intensity > warn.intensity) warn = entry;
+    }
+  }
+  return {alert, warn};
 }
 
 export function evaluateRoomZones(panel, plan, room, now, presentation) {
@@ -144,39 +174,56 @@ export function evaluateRoomZones(panel, plan, room, now, presentation) {
   const recognition = timed ? panel._armedRoomRecognition(room, now) : null;
   const remaining = recognition?.expires_at == null ? null : Math.max(0, recognition.expires_at - now - (panel._displayClockOffset || 0));
   const fading = Boolean(timed && remaining !== null && remaining <= RECOGNITION_FADE_SECONDS);
-  const activity = timed ? collectRecognition(recognition) : collectLiveRoomSensors(panel, room, now);
+  const activity = timed ? collectRecognition(recognition) : collectLiveRoomSensors(panel, room, now, plan);
   const fallbackActivity = fading ? collectRecognition(panel._armedRoomRecognition(room, now + remaining + 0.00001)) : null;
   const allowAnim = isArmed ? (settings.floorplan_armed_animation ?? true) : (settings.floorplan_disarmed_animation ?? false);
   const zonedIds = new Set(zones.flatMap(zone => zone.sensor_ids || []));
 
   const zoneStates = zones.map(zone => {
-    const currentSev = zoneSeverity(zone, activity.severities);
-    const nextSev = fading ? zoneSeverity(zone, fallbackActivity.severities) : currentSev;
-    const effectiveSev = fading ? nextSev : currentSev;
-    const visible = Boolean(effectiveSev);
-    const color = (effectiveSev || currentSev) === "warn" ? "#f59e0b" : "#ef4444";
-    const animClass = visible && !fading && allowAnim ? " anim-pulse" : "";
-    const fadeSeconds = timed ? (fading ? remaining : currentSev ? RECOGNITION_FADE_SECONDS : 0) : RECOGNITION_FADE_SECONDS;
-    return {zone, visible, color, animClass, fadeSeconds};
+    const current = zoneActivity(zone, activity.severities);
+    const next = fading ? zoneActivity(zone, fallbackActivity.severities) : current;
+    const effective = fading ? next : current;
+    const intensity = effective ? effective.intensity : 0;
+    const visible = intensity > 0;
+    const color = (effective?.severity || current?.severity) === "warn" ? "#f59e0b" : "#ef4444";
+    const isFading = Boolean(fading || effective?.fading);
+    const animClass = visible && !isFading && allowAnim ? " anim-pulse" : "";
+    const fadeSeconds = timed
+      ? (fading ? remaining : current ? RECOGNITION_FADE_SECONDS : 0)
+      : (effective?.fading ? 1.05 : RECOGNITION_FADE_SECONDS);
+    return {zone, visible, intensity, color, animClass, fadeSeconds};
   });
 
-  const roomCurrentSev = unzonedRoomSeverity(activity, zonedIds);
-  const roomNextSev = fading ? unzonedRoomSeverity(fallbackActivity, zonedIds) : roomCurrentSev;
-  const roomColor = (fading ? roomNextSev : roomCurrentSev) === "alert"
-    ? "#ef4444"
-    : (fading ? roomNextSev : roomCurrentSev) === "warn"
-      ? "#f59e0b"
-      : "#14b8a6";
-  const roomHasBreach = roomCurrentSev === "alert";
-  const roomActiveAlert = Boolean(roomCurrentSev);
-  const roomAnimClass = roomActiveAlert && !fading && allowAnim ? " anim-pulse" : "";
+  const currentRoom = unzonedRoomActivity(activity, zonedIds);
+  const nextRoom = fading ? unzonedRoomActivity(fallbackActivity, zonedIds) : currentRoom;
+  const activeRoom = fading ? nextRoom : currentRoom;
+  let roomColor = "#14b8a6";
+  let roomGlowOpacity = ".14";
+  let roomHasBreach = false;
+  let roomActiveAlert = false;
+  let roomFading = fading;
+  if (activeRoom.alert) {
+    roomHasBreach = true;
+    roomActiveAlert = true;
+    const baseColor = activeRoom.warn ? "#f59e0b" : "#14b8a6";
+    roomColor = activeRoom.alert.intensity >= 0.999 ? "#ef4444" : mixHex(baseColor, "#ef4444", activeRoom.alert.intensity);
+    roomGlowOpacity = fmtOpacity(0.14 + 0.12 * activeRoom.alert.intensity);
+    if (activeRoom.alert.fading) roomFading = true;
+  } else if (activeRoom.warn) {
+    roomActiveAlert = true;
+    roomColor = "#f59e0b";
+    roomGlowOpacity = ".26";
+  }
+  const roomAnimClass = roomActiveAlert && !roomFading && allowAnim ? " anim-pulse" : "";
   const roomPresentation = {
     ...presentation,
     hasBreach: roomHasBreach,
     activeAlert: roomActiveAlert,
     animClass: roomAnimClass,
     color: roomColor,
+    glowOpacity: roomGlowOpacity,
     fillId: roomHasBreach ? "alert" : roomActiveAlert ? "warn" : "ok",
+    fadeSeconds: timed ? presentation.fadeSeconds : (roomFading ? 1.05 : RECOGNITION_FADE_SECONDS),
   };
 
   return {roomPresentation, zoneStates};
@@ -185,11 +232,12 @@ export function evaluateRoomZones(panel, plan, room, now, presentation) {
 export function roomZoneLiveSVG(plan, zone, state) {
   const width = plan.width || 1000, height = plan.height || 600;
   const ptsAttr = zone.points.map(([x, y]) => `${Math.round(x * width * 10) / 10},${Math.round(y * height * 10) / 10}`).join(" ");
-  const glowFill = state.visible ? ".32" : "0";
-  const glowStroke = state.visible ? ".36" : "0";
-  const mainFill = state.visible ? ".24" : "0";
-  const mainStroke = state.visible ? ".95" : "0";
-  return `<g data-room-zone="${esc(zone.id)}" data-zone-room="${esc(zone.room_id)}" class="room-subzone-live" style="--room-fade-duration:${state.fadeSeconds ?? 1.5}s"><polygon class="room-glow room-subzone-glow${state.animClass}" points="${ptsAttr}" fill="${state.color}" fill-opacity="${glowFill}" stroke="${state.color}" stroke-width="${state.visible ? 7 : 0}" stroke-opacity="${glowStroke}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon class="room-subzone-fill" points="${ptsAttr}" fill="${state.color}" fill-opacity="${mainFill}" stroke="${state.color}" stroke-width="2.5" stroke-opacity="${mainStroke}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></g>`;
+  const intensity = state.visible ? (state.intensity ?? 1) : 0;
+  const glowFill = fmtOpacity(0.32 * intensity);
+  const glowStroke = fmtOpacity(0.36 * intensity);
+  const mainFill = fmtOpacity(0.24 * intensity);
+  const mainStroke = fmtOpacity(0.95 * intensity);
+  return `<g data-room-zone="${esc(zone.id)}" data-zone-room="${esc(zone.room_id)}" class="room-subzone-live" style="--room-fade-duration:${state.fadeSeconds ?? 1.5}s"><polygon class="room-glow room-subzone-glow${state.animClass}" points="${ptsAttr}" fill="${state.color}" fill-opacity="${glowFill}" stroke="${state.color}" stroke-width="${intensity > 0 ? 7 : 0}" stroke-opacity="${glowStroke}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon class="room-subzone-fill" points="${ptsAttr}" fill="${state.color}" fill-opacity="${mainFill}" stroke="${state.color}" stroke-width="2.5" stroke-opacity="${mainStroke}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></g>`;
 }
 
 export function roomZoneEditorSVG(plan, panel, scale = 1) {

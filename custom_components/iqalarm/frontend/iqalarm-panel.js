@@ -1,18 +1,18 @@
-import {sensorTypeField, sensorTypeChoices, setSensorType, sensorListGroup, isSensorInput, suggestedSensorType, createSensor, SENSOR_TYPES} from "./sensor-types.js?v=2.17.0";
-import {insideRoomChoices, outsideInsideControls, outsideInsideSVG, renderOutsideInside, setOutsideInside} from "./outside-inside.js?v=2.17.0";
-import {openRobotDialog, readRobotForm, renderCoverage, updateRobotStatuses} from "./robots.js?v=2.17.0";
-import {TOPOLOGY_CSS, connectionEditor, imageControls, roomConnections, setRoomConnection} from "./floorplan-topology.js?v=2.17.0";
-import {SUBZONE_EDITOR_CSS, SUBZONE_VIEW_CSS, evaluateRoomZones, roomZoneEditor, roomZoneEditorSVG, roomZoneLiveSVG} from "./floorplan-subzones.js?v=2.17.0";
-import {LIVE_VIEW_CSS, patchHTML, patchNode, statusRings, triggerRows, recognitionDisplayData, displayedLevel} from "./live-view.js?v=2.17.0";
-import {RULE_SOURCES_CSS, updateRuleSources} from "./rule-sources.js?v=2.17.0";
-import {bindIconFields, iconField, MDI_ICON, roomSymbol, sensorSymbol, symbolHTML} from "./display-icons.js?v=2.17.0";
-import {DraftJournal} from "./floorplan-drafts.js?v=2.17.0";
-import {renderLevels, renderProfiles, renderConfirmationContext, openRuleDialog, readRuleForm, readAutomaticDetection, readPersonDetection, readAlarmEscalation} from "./level-configuration.js?v=2.17.0";
-import "./window-assistant.js?v=2.17.0";
-import {alignPlanZones, buildGraphicZones, graphicViewBox, hasRoomReference, mergePolygons, orthogonalizePolygon, randomId, resolveRoom, roomGroups, roomVisualCenter} from "./floorplan-rooms.js?v=2.17.0";
-/* IQAlarm 2.17.0 · native ES module · no CDN, framework or build required. */
+import {sensorTypeField, sensorTypeChoices, setSensorType, sensorListGroup, isSensorInput, suggestedSensorType, createSensor, SENSOR_TYPES} from "./sensor-types.js?v=2.18.0";
+import {insideRoomChoices, outsideInsideControls, outsideInsideSVG, renderOutsideInside, setOutsideInside} from "./outside-inside.js?v=2.18.0";
+import {openRobotDialog, readRobotForm, renderCoverage, updateRobotStatuses} from "./robots.js?v=2.18.0";
+import {TOPOLOGY_CSS, connectionEditor, imageControls, roomConnections, setRoomConnection} from "./floorplan-topology.js?v=2.18.0";
+import {SUBZONE_EDITOR_CSS, SUBZONE_VIEW_CSS, evaluateRoomZones, roomZoneEditor, roomZoneEditorSVG, roomZoneLiveSVG} from "./floorplan-subzones.js?v=2.18.0";
+import {mixHex, sensorMotionVisual} from "./floorplan-motion.js?v=2.18.0";
+import {LIVE_VIEW_CSS, patchHTML, patchNode, statusRings, triggerRows, recognitionDisplayData, displayedLevel} from "./live-view.js?v=2.18.0";
+import {RULE_SOURCES_CSS, updateRuleSources} from "./rule-sources.js?v=2.18.0";
+import {bindIconFields, iconField, MDI_ICON, roomSymbol, sensorSymbol, symbolHTML} from "./display-icons.js?v=2.18.0";
+import {DraftJournal} from "./floorplan-drafts.js?v=2.18.0";
+import {renderLevels, renderProfiles, renderConfirmationContext, openRuleDialog, readRuleForm, readAutomaticDetection, readPersonDetection, readAlarmEscalation} from "./level-configuration.js?v=2.18.0";
+import "./window-assistant.js?v=2.18.0";
+import {alignPlanZones, buildGraphicZones, graphicViewBox, hasRoomReference, mergePolygons, orthogonalizePolygon, randomId, resolveRoom, roomGroups, roomVisualCenter} from "./floorplan-rooms.js?v=2.18.0";
+/* IQAlarm 2.18.0 · native ES module · no CDN, framework or build required. */
 const WINDOW_CSS = `.window-group{padding:18px 0;border-bottom:1px solid var(--divider-color,#dce3ec)}.window-inputs{margin:14px 0 0 24px;padding-left:18px;border-left:2px solid var(--divider-color,#dce3ec)}.window-inputs code{display:block;font-size:10px;overflow-wrap:anywhere;color:var(--secondary-text-color,#64758b)}.information{border-color:color-mix(in srgb,var(--primary-color,#2986bb) 25%,transparent)}.information summary,details.banner summary{cursor:pointer;font-size:13px}.information ha-icon{color:var(--primary-color,#2986bb)}`;
-const FLOORPLAN_MOTION_HOLD_SECONDS = 15;
 const RECOGNITION_FADE_SECONDS = 1.5;
 const CATEGORIES={information:"Information",warning:"Warnung",alarm:"Alarm",fault:"Störung",isolated:"Isoliert"};
 const RULES = {perimeter: "Vorfeld-Erkennung", single: "Unbestätigter Einzelsensor", motion: "Unbestätigte Innenbewegung", fault: "Sensor nicht verfügbar", flapping: "Sensor-Prellen", perimeter_contact: "Vorfeld + Öffnung", contact_motion: "Öffnung + Bewegung", multi_contact: "Zwei Öffnungen im selben Raum / freigegebenen Weg", multi_motion: "Zwei unabhängige Bewegungsmelder im selben Raum / freigegebenen Weg", immediate: "Freigegebene Einzelauslösung / Gefahr"};
@@ -944,7 +944,7 @@ class IQAlarmPanel extends HTMLElement {
     const unmappedRooms = isFirstPlan ? Object.fromEntries(Object.entries(this.data.config.rooms).filter(([id]) => !assignedAnywhere.has(id))) : {};
     const renderZones = isGraphic ? buildGraphicZones(plan.zones, unmappedRooms) : plan.zones;
     const visualNow = now;
-    const presentations = Object.fromEntries(Object.keys(renderZones).map(room => [room, this._roomPresentation(room, visualNow)]));
+    const presentations = Object.fromEntries(Object.keys(renderZones).map(room => [room, this._roomPresentation(room, visualNow, plan)]));
     const evaluatedZones = edit
       ? null
       : Object.fromEntries(Object.keys(renderZones).map(room => [room, evaluateRoomZones(this, plan, room, visualNow, presentations[room])]));
@@ -1328,7 +1328,7 @@ class IQAlarmPanel extends HTMLElement {
     return {motionText:movement?"Bewegung":"",interactionText:interaction?"Interaktion":""};
   }
 
-  _getRoomStatusLines(room, now = Date.now() / 1000) {
+  _getRoomStatusLines(room, now = Date.now() / 1000, plan = null) {
     const status = this.data.status?.rooms?.[room] || {};
     const sensors = this._displaySensors();
     const roomSensors = sensors.filter(s => s.room_id === room);
@@ -1418,15 +1418,20 @@ class IQAlarmPanel extends HTMLElement {
     }
 
     // 4. Bewegung und Betätigungen von Schaltern / Kontakten
-    const recentMotion = roomSensors.filter(sensor =>
-      !this.data.status.robot_paused_sensors?.includes(sensor.entity_id) && !["change","press"].includes(sensor.activation_mode) &&
-      ["interior_motion", "interior_mmwave"].includes(sensor.role) &&
-      raw[sensor.entity_id] === false &&
-      this._activityAge(sensor.entity_id,now) < FLOORPLAN_MOTION_HOLD_SECONDS
-    );
-    const {motionText,interactionText}=this._interiorActivityLabels([
-      ...(status.motion||[]).map(id=>({role:"interior_motion",...this._sensorRecord(id),entity_id:id})),
-      ...recentMotion,
+    const motionVisuals = [];
+    for (const sensor of roomSensors) {
+      if (["change", "press"].includes(sensor.activation_mode) || !["interior_motion", "interior_mmwave"].includes(sensor.role)) continue;
+      const visual = sensorMotionVisual(this, sensor, now, plan);
+      if (visual.active) motionVisuals.push({sensor, visual});
+    }
+    const motionIntensity = motionVisuals.reduce((best, item) => Math.max(best, item.visual.intensity), 0);
+    const motionFading = motionVisuals.length > 0 && motionVisuals.every(item => item.visual.fading);
+    const interactionSources = (status.motion || [])
+      .map(id => ({role: "interior_motion", ...this._sensorRecord(id), entity_id: id}))
+      .filter(s => s.sensor_kind === "light_switch" || ["change", "press"].includes(s.activation_mode));
+    const {motionText, interactionText} = this._interiorActivityLabels([
+      ...interactionSources,
+      ...motionVisuals.map(item => item.sensor),
     ]);
 
     // 5. Quarantäne
@@ -1443,6 +1448,8 @@ class IQAlarmPanel extends HTMLElement {
       contactText,
       lockText,
       motionText,
+      motionIntensity,
+      motionFading,
       interactionText,
       quarantineText,
       hasActive: Boolean(cameraText || perimeterMotionText || contactText || lockText || motionText || interactionText || quarantineText),
@@ -1496,8 +1503,8 @@ class IQAlarmPanel extends HTMLElement {
     this._scheduleRecognitionRefresh();
   }
 
-  _roomPresentation(room, now = Date.now() / 1000) {
-    const info = this._getRoomStatusLines(room, now);
+  _roomPresentation(room, now = Date.now() / 1000, plan = null) {
+    const info = this._getRoomStatusLines(room, now, plan);
     const status = this.data.status?.rooms?.[room] || {};
     const isArmed = Boolean(this.data.status?.active);
     const settings = this.data.config?.settings || {};
@@ -1513,22 +1520,36 @@ class IQAlarmPanel extends HTMLElement {
       info.cameraText=roles.has("perimeter_camera")?(info.cameraText||"Person"):"";
       info.perimeterMotionText=roles.has("perimeter_sensor")?"Bewegung":"";
       Object.assign(info,this._interiorActivityLabels(recognition?.sources||[]));
+      info.motionIntensity = info.motionText ? 1 : 0;
+      info.motionFading = false;
       info.contactText=roles.has("entry_contact")||roles.has("vibration_glass")?(info.contactText||"Öffnung erkannt"):"";
       info.lockText=roles.has("lock_contact")?(info.lockText||"Schlossbetätigung"):"";
       info.quarantineText=recognition?.faults?(info.quarantineText||"Sensorstörung"):"";
     }
 
     const confirmed=timed?recognition?.confirmed:status.confirmed&&isArmed;
-    const hasBreach = Boolean(confirmed || (showMotion && (info.motionText || info.interactionText)) || (showCamera && info.cameraText));
+    const solidBreach = Boolean(confirmed || (showMotion && info.interactionText) || (showCamera && info.cameraText));
+    const motionOnlyFading = !timed && !solidBreach && Boolean(showMotion && info.motionText && info.motionFading && info.motionIntensity < 0.999);
+    const hasBreach = Boolean(solidBreach || (showMotion && info.motionText));
     const hasWarning = Boolean((showCamera && info.perimeterMotionText) || (showContact && info.contactText) || (showLock && info.lockText) || info.quarantineText);
     const activeAlert = hasBreach || hasWarning;
     const remaining=recognition?.expires_at==null?null:Math.max(0,recognition.expires_at-now-(this._displayClockOffset||0));
     const fading=remaining!==null&&remaining<=RECOGNITION_FADE_SECONDS;
-    const shouldAnimate = activeAlert && !fading && (isArmed ? (settings.floorplan_armed_animation ?? true) : (settings.floorplan_disarmed_animation ?? false));
+    const shouldAnimate = activeAlert && !fading && !motionOnlyFading && (isArmed ? (settings.floorplan_armed_animation ?? true) : (settings.floorplan_disarmed_animation ?? false));
     const animClass = shouldAnimate ? " anim-pulse" : "";
     const fallback=fading?this._armedRoomRecognition(room,now+remaining+.00001):null;
     const fallbackColor=!fallback?"#14b8a6":fallback.confirmed||fallback.sources.some(source=>["interior_motion","interior_mmwave","perimeter_camera"].includes(source.role))?"#ef4444":"#f59e0b";
-    const color = fading?fallbackColor:hasBreach ? "#ef4444" : (hasWarning ? "#f59e0b" : "#14b8a6");
+    const fadeBaseColor = hasWarning ? "#f59e0b" : "#14b8a6";
+    const color = fading
+      ? fallbackColor
+      : motionOnlyFading
+        ? mixHex(fadeBaseColor, "#ef4444", info.motionIntensity)
+        : hasBreach
+          ? "#ef4444"
+          : (hasWarning ? "#f59e0b" : "#14b8a6");
+    const glowOpacity = motionOnlyFading
+      ? String(Math.round((0.14 + 0.12 * info.motionIntensity) * 1000) / 1000).replace(/^0\./, ".")
+      : (activeAlert ? ".26" : ".14");
     const fillId = hasBreach ? "alert" : (hasWarning ? "warn" : "ok");
     const subLines = [];
     if (confirmed) subLines.push({text:"Bestätigter Alarm",kind:"confirmed"});
@@ -1541,8 +1562,8 @@ class IQAlarmPanel extends HTMLElement {
     if (info.interactionText && showMotion) subLines.push({text: info.interactionText, kind: "interaction"});
     if (info.quarantineText) subLines.push({text: info.quarantineText, kind: "quarantine"});
     subLines.sort((a,b)=>Number(a.text==="Potenziell unsicher")-Number(b.text==="Potenziell unsicher"));
-    return {info, isArmed, hasBreach, activeAlert, animClass, color, fillId, subLines,
-      fadeSeconds:timed?(fading?remaining:recognition?RECOGNITION_FADE_SECONDS:0):RECOGNITION_FADE_SECONDS};
+    return {info, isArmed, hasBreach, activeAlert, animClass, color, glowOpacity, fillId, subLines,
+      fadeSeconds:timed?(fading?remaining:recognition?RECOGNITION_FADE_SECONDS:0):(motionOnlyFading?1.05:RECOGNITION_FADE_SECONDS)};
   }
 
   _refreshFloorplanStatuses() {
@@ -1553,7 +1574,7 @@ class IQAlarmPanel extends HTMLElement {
       const view = this._floorplanViews.get(svg.dataset.planId);
       if (!view) continue;
       for (const [room, points] of Object.entries(view.renderZones)) {
-        const presentation = this._roomPresentation(room, now);
+        const presentation = this._roomPresentation(room, now, view.plan);
         const {roomPresentation, zoneStates} = evaluateRoomZones(this, view.plan, room, now, presentation);
         for (const group of svg.querySelectorAll("g[data-room]")) {
           if (group.dataset.room !== room) continue;
@@ -1589,7 +1610,7 @@ class IQAlarmPanel extends HTMLElement {
     const base = Math.max(plan.width,plan.height)*scale;
     const ptsAttr = points.map(([x,y]) => `${Math.round(x*plan.width*10)/10},${Math.round(y*plan.height*10)/10}`).join(" ");
     const corners = graphic ? points.map(([x,y]) => `<circle class="room-corner" cx="${Math.round(x*plan.width*10)/10}" cy="${Math.round(y*plan.height*10)/10}" r="${Math.max(2.2,base*.0035)}" fill="${color}" fill-opacity=".85"/>`).join("") : "";
-    return `<g data-room="${esc(room)}" style="--room-fade-duration:${presentation.fadeSeconds??1.5}s" ${this.readOnlyFloorplan?"":"role=\"button\" tabindex=\"0\" "}aria-label="${esc([roomName,...presentation.subLines.map(line => line.text)].join(": "))}"><polygon class="room-glow${animClass}" points="${ptsAttr}" fill="${color}" fill-opacity="${activeAlert ? ".26" : ".14"}" stroke="${color}" stroke-width="${activeAlert ? 8 : 5}" stroke-opacity=".28" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon points="${ptsAttr}" fill="${color}" fill-opacity=".15" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon class="room-inner" points="${ptsAttr}" fill="none" stroke="#e2f1ff" stroke-opacity=".32" stroke-width="1" stroke-dasharray="5 4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${corners}</g>`;
+    return `<g data-room="${esc(room)}" style="--room-fade-duration:${presentation.fadeSeconds??1.5}s" ${this.readOnlyFloorplan?"":"role=\"button\" tabindex=\"0\" "}aria-label="${esc([roomName,...presentation.subLines.map(line => line.text)].join(": "))}"><polygon class="room-glow${animClass}" points="${ptsAttr}" fill="${color}" fill-opacity="${presentation.glowOpacity ?? (activeAlert ? ".26" : ".14")}" stroke="${color}" stroke-width="${activeAlert ? 8 : 5}" stroke-opacity=".28" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon points="${ptsAttr}" fill="${color}" fill-opacity=".15" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon class="room-inner" points="${ptsAttr}" fill="none" stroke="#e2f1ff" stroke-opacity=".32" stroke-width="1" stroke-dasharray="5 4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${corners}</g>`;
   }
 
   _zoneLabelSVG(plan,room,points,graphic = false,scale = 1,presentation = this._roomPresentation(room)) {
@@ -3164,7 +3185,7 @@ export function renderLiveFloorplan(data,plan,{now=Date.now()/1000,images=new Ma
   const view=Object.create(IQAlarmPanel.prototype);
   view._data=data;view._displayClockOffset=0;view.imageURLs=images;view.readOnlyFloorplan=true;
   view._loadPlan=()=>{};
-  view._roomPresentation=room=>IQAlarmPanel.prototype._roomPresentation.call(view,room,now);
+  view._roomPresentation=(room,_now,p=plan)=>IQAlarmPanel.prototype._roomPresentation.call(view,room,now,p);
   return view._renderPlanSvg(plan,true,false,first,now);
 }
 

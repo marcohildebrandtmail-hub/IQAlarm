@@ -133,3 +133,32 @@ def test_room_zones_never_affect_alarm_correlation():
         return (s1, s2, s3, e1, e2, e3)
 
     assert run_sequence(zoned_cfg) == run_sequence(base_cfg)
+
+
+def test_engine_tracks_last_triggered_and_learns_hardware_hold_for_visuals():
+    cfg = _bedroom_config(with_zones=True)
+    engine = CorrelationEngine(cfg)
+
+    # Hue-like sensor: 10s pulse
+    engine.feed("binary_sensor.bed_left", True, 100.0)
+    engine.feed("binary_sensor.bed_left", False, 110.0)
+
+    # Shelly-like sensor: first stays on 50s (continuous stay), then 30s (base hold)
+    engine.feed("binary_sensor.bed_right", True, 100.0)
+    engine.feed("binary_sensor.bed_right", False, 150.0)
+    engine.feed("binary_sensor.bed_right", True, 160.0)
+    engine.feed("binary_sensor.bed_right", False, 190.0)
+
+    snap = engine.snapshot(195.0)
+    assert snap["last_triggered"]["binary_sensor.bed_left"] == 100.0
+    assert snap["last_triggered"]["binary_sensor.bed_right"] == 160.0
+    assert snap["sensor_hold"]["binary_sensor.bed_left"] == 10.0
+    assert snap["sensor_hold"]["binary_sensor.bed_right"] == 30.0
+
+    # Persists cleanly across restart
+    restored = CorrelationEngine(cfg)
+    restored.restore(engine.persistent_state(), 196.0)
+    restored_snap = restored.snapshot(196.0)
+    assert restored_snap["sensor_hold"]["binary_sensor.bed_left"] == 10.0
+    assert restored_snap["sensor_hold"]["binary_sensor.bed_right"] == 30.0
+    assert restored_snap["last_triggered"]["binary_sensor.bed_right"] == 160.0

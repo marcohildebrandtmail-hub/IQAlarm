@@ -12,8 +12,8 @@ def dashboard_snapshot(instance):
     display = _pick(
         status,
         "server_time active mode confirmed profile_id profile_name level stage_id stage_name "
-        "arming_until arming_started_at pending_until raw last_active robot_paused_sensors "
-        "ignored_windows",
+        "arming_until arming_started_at pending_until raw last_active last_triggered sensor_hold "
+        "robot_paused_sensors ignored_windows",
     )
     display["coverage"] = _pick(status["coverage"], "current target")
     display["alarm"] = (

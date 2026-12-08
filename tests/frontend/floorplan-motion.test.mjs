@@ -78,10 +78,12 @@ test("expiry falls back to a remaining lower stage in the same room",()=>{
   assert.match(display(panel,151).label,/Bewegung/);
 });
 
-test("disarmed floorplan ignores stored alarm deadlines and keeps its short live activity",()=>{
+test("disarmed floorplan ignores stored alarm deadlines and keeps its live 30s solid + 20s fade",()=>{
   const panel=timedPanel();panel.data.status.active=false;
-  assert.equal(display(panel,114).color,"#ef4444");
-  assert.equal(display(panel,115).color,"#14b8a6");
+  assert.equal(display(panel,129).color,"#ef4444");
+  assert.notEqual(display(panel,140).color,"#ef4444");
+  assert.notEqual(display(panel,140).color,"#14b8a6");
+  assert.equal(display(panel,150).color,"#14b8a6");
   assert.doesNotMatch(display(panel,200).label,/Bewegung/);
 });
 
@@ -94,15 +96,23 @@ function display(panel, now) {
   };
 }
 
-for (const [now, motion] of [[100, true], [114.999, true], [115, false], [160, false]]) {
-  test(`motion text and red room agree at ${now - 100} seconds despite level 2`, () => {
+for (const [now, phase] of [[100, "solid"], [129.999, "solid"], [140, "fade"], [150, "calm"], [160, "calm"]]) {
+  test(`motion text and room color agree at ${now - 100} seconds (${phase}) despite level 2`, () => {
     const result = display(setup(), now);
-    assert.equal(result.color, motion ? "#ef4444" : "#14b8a6");
-    assert.equal(result.label.includes("Bewegung"), motion);
+    if (phase === "solid") {
+      assert.equal(result.color, "#ef4444");
+      assert.equal(result.shape.includes('fill="#ef4444"'), true);
+    } else if (phase === "fade") {
+      assert.notEqual(result.color, "#ef4444");
+      assert.notEqual(result.color, "#14b8a6");
+    } else {
+      assert.equal(result.color, "#14b8a6");
+      assert.equal(result.shape.includes('fill="#ef4444"'), false);
+    }
+    assert.equal(result.label.includes("Bewegung"), phase !== "calm");
     assert.equal(result.label.includes("Ruhig"), false);
     assert.match(result.label, /Wohnzimmer TV/);
     assert.doesNotMatch(result.label, /Sensoren?/);
-    assert.equal(result.shape.includes('fill="#ef4444"'), motion);
   });
 }
 test("still active motion remains visible after 15 seconds", () => {
@@ -155,10 +165,10 @@ test("armed recognition retains the interaction source label until its existing 
 });
 test("a new motion restarts the shared interval", () => {
   const panel = setup();
-  assert.equal(display(panel, 115).color, "#14b8a6");
-  panel.data.status.last_active["binary_sensor.motion"] = 116;
-  assert.equal(display(panel, 130).color, "#ef4444");
-  assert.equal(display(panel, 131).color, "#14b8a6");
+  assert.equal(display(panel, 150).color, "#14b8a6");
+  panel.data.status.last_active["binary_sensor.motion"] = 151;
+  assert.equal(display(panel, 180).color, "#ef4444");
+  assert.equal(display(panel, 201).color, "#14b8a6");
 });
 test("unavailable or hidden motion does not retain a red room", () => {
   for (const panel of [setup({raw: null}), setup({visible: false})]) {
@@ -182,10 +192,11 @@ test("observation hides the correlation caption while showing actual activity", 
 
 test("a disarmed correlation cannot keep the room red after its motion text expires", () => {
   const panel=setup({confirmed:true});
-  for(const now of [114.999,115,160,200]){
-    const motion=now<115,result=display(panel,now);
-    assert.equal(result.color,motion?"#ef4444":"#14b8a6");
-    assert.equal(result.label.includes("Bewegung"),motion);
+  for(const [now, active] of [[129.999, true], [140, true], [150, false], [200, false]]){
+    const result=display(panel,now);
+    if (!active) assert.equal(result.color,"#14b8a6");
+    else if (now < 130) assert.equal(result.color,"#ef4444");
+    assert.equal(result.label.includes("Bewegung"),active);
     assert.doesNotMatch(result.label,/Bestätigter Alarm/);
   }
 });
@@ -216,13 +227,13 @@ test("the active-to-recent transition never clears text or red color when HA is 
   panel.data.status.raw[sensor.entity_id]=false;
   panel.data.status.rooms.tv.motion=[];
   receive(panel,100.075,100);
-  for(const now of [100,100.001,100.08,100.9,114.9]){
+  for(const now of [100,100.001,100.08,100.9,129.9]){
     assert.equal(panel._sensorLabel(sensor,true,now),"Kürzlich");
     const result=display(panel,now);
     assert.match(result.label,/Bewegung/);
     assert.equal(result.color,"#ef4444");
   }
-  const ended=display(panel,115.1);
+  const ended=display(panel,150.1);
   assert.doesNotMatch(ended.label,/Bewegung/);
   assert.equal(ended.color,"#14b8a6");
   assert.equal(panel._sensorLabel(sensor,true,130.1),"Ruhig");
@@ -234,8 +245,8 @@ test("display age follows the received server clock in either clock direction an
     const sensor=panel.data.config.sensors["binary_sensor.motion"];sensor.enabled=true;
     receive(panel,serverTime,100);
     assert.equal(panel._sensorLabel(sensor,true,100),"Kürzlich");
-    assert.match(display(panel,114.9).label,/Bewegung/);
-    assert.doesNotMatch(display(panel,115).label,/Bewegung/);
+    assert.match(display(panel,129.9).label,/Bewegung/);
+    assert.doesNotMatch(display(panel,150).label,/Bewegung/);
     assert.equal(panel._sensorLabel(sensor,true,130.1),"Ruhig");
     assert.equal(display(panel,200).color,"#14b8a6");
   }
@@ -293,4 +304,155 @@ test("outdoor display settings remain independent of interior motion",()=>{
   panel.data.config.settings.floorplan_disarmed_cameras=false;
   assert.doesNotMatch(display(panel,200).label,/Bewegung/);
   assert.equal(display(panel,200).color,"#14b8a6");
+});
+
+test("Hue (10s) and Shelly (30s) equalize to identical 30s solid red + 20s smooth fade", () => {
+  const panel = Object.create(Panel.prototype);
+  panel._displayClockOffset = 0;
+  panel.data = {
+    config: {
+      rooms: {hue_room: {id: "hue_room", name: "Flur"}, shelly_room: {id: "shelly_room", name: "Büro"}},
+      windows: {},
+      room_connections: [],
+      sensors: {
+        "binary_sensor.hue": {entity_id: "binary_sensor.hue", role: "interior_motion", room_id: "hue_room", enabled: true},
+        "binary_sensor.shelly": {entity_id: "binary_sensor.shelly", role: "interior_motion", room_id: "shelly_room", enabled: true},
+      },
+      settings: {floorplan_disarmed_motion: true},
+    },
+    information: [],
+    status: {
+      active: false,
+      raw: {"binary_sensor.hue": false, "binary_sensor.shelly": false},
+      last_triggered: {"binary_sensor.hue": 100, "binary_sensor.shelly": 100},
+      last_active: {"binary_sensor.hue": 110, "binary_sensor.shelly": 130},
+      sensor_hold: {"binary_sensor.hue": 10, "binary_sensor.shelly": 30},
+      quarantine: {},
+      rooms: {
+        hue_room: {level: 0, confirmed: false, motion: [], open: [], persons: [], quarantined: []},
+        shelly_room: {level: 0, confirmed: false, motion: [], open: [], persons: [], quarantined: []},
+      },
+    },
+  };
+
+  // At t=129: Hue already went off at 110 (still solid red via 20s compensation), Shelly is still hardware-ON until 130
+  panel.data.status.raw["binary_sensor.shelly"] = true;
+  panel.data.status.last_active["binary_sensor.shelly"] = 100;
+  assert.equal(panel._roomPresentation("hue_room", 129).color, "#ef4444");
+  assert.equal(panel._roomPresentation("shelly_room", 129).color, "#ef4444");
+
+  // At t=130: Shelly goes off (last_active=130, sensor_hold=30 -> 0s extra hold).
+  // Both begin fading at exact t=130 -> identical mid-fade color at t=140!
+  panel.data.status.raw["binary_sensor.shelly"] = false;
+  panel.data.status.last_active["binary_sensor.shelly"] = 130;
+  const hueMid = panel._roomPresentation("hue_room", 140);
+  const shellyMid = panel._roomPresentation("shelly_room", 140);
+  assert.equal(hueMid.color, shellyMid.color);
+  assert.notEqual(hueMid.color, "#ef4444");
+  assert.notEqual(hueMid.color, "#14b8a6");
+
+  // Both calm teal at t=150 (30s solid + 20s fade complete)
+  assert.equal(panel._roomPresentation("hue_room", 150).color, "#14b8a6");
+  assert.equal(panel._roomPresentation("shelly_room", 150).color, "#14b8a6");
+});
+
+test("connected neighbor handoff fades old room in 10s even while Shelly stays ON, unconnected room tracks second person", () => {
+  const panel = Object.create(Panel.prototype);
+  panel._displayClockOffset = 0;
+  panel.data = {
+    config: {
+      rooms: {
+        flur: {id: "flur", name: "Flur EG"},
+        wohn: {id: "wohn", name: "Wohnzimmer"},
+        hwr: {id: "hwr", name: "HWR"},
+      },
+      windows: {},
+      // Flur connects to Wohnzimmer, NOT Wohnzimmer to HWR
+      room_connections: [["flur", "wohn"]],
+      sensors: {
+        "binary_sensor.flur": {entity_id: "binary_sensor.flur", role: "interior_motion", room_id: "flur", enabled: true},
+        "binary_sensor.wohn": {entity_id: "binary_sensor.wohn", role: "interior_motion", room_id: "wohn", enabled: true},
+        "binary_sensor.hwr": {entity_id: "binary_sensor.hwr", role: "interior_motion", room_id: "hwr", enabled: true},
+      },
+      settings: {floorplan_disarmed_motion: true},
+    },
+    information: [],
+    status: {
+      active: false,
+      // At t=110: Flur Shelly is still hardware-ON, Wohn & HWR Hue sensors are also still hardware-ON until 115/116
+      raw: {"binary_sensor.flur": true, "binary_sensor.wohn": true, "binary_sensor.hwr": true},
+      last_triggered: {"binary_sensor.flur": 100, "binary_sensor.wohn": 105, "binary_sensor.hwr": 106},
+      last_active: {"binary_sensor.flur": 100, "binary_sensor.wohn": 105, "binary_sensor.hwr": 106},
+      sensor_hold: {"binary_sensor.flur": 30, "binary_sensor.wohn": 10, "binary_sensor.hwr": 10},
+      quarantine: {},
+      rooms: {
+        flur: {level: 0, confirmed: false, motion: ["binary_sensor.flur"], open: [], persons: [], quarantined: []},
+        wohn: {level: 0, confirmed: false, motion: ["binary_sensor.wohn"], open: [], persons: [], quarantined: []},
+        hwr: {level: 0, confirmed: false, motion: ["binary_sensor.hwr"], open: [], persons: [], quarantined: []},
+      },
+    },
+  };
+
+  // At t=110 (5s after Wohnzimmer triggered): Flur is halfway faded, Wohnzimmer & HWR are both solid red!
+  const flurMid = panel._roomPresentation("flur", 110);
+  assert.notEqual(flurMid.color, "#ef4444");
+  assert.notEqual(flurMid.color, "#14b8a6");
+  assert.equal(panel._roomPresentation("wohn", 110).color, "#ef4444");
+  assert.equal(panel._roomPresentation("hwr", 110).color, "#ef4444");
+
+  // At t=115..135: Wohn & HWR go off at 115/116, Flur Shelly is STILL hardware-ON until 130,
+  // yet Flur is completely calm at t=115 while Wohn & HWR stay solid red until 135/136!
+  panel.data.status.raw["binary_sensor.wohn"] = false;
+  panel.data.status.last_active["binary_sensor.wohn"] = 115;
+  panel.data.status.raw["binary_sensor.hwr"] = false;
+  panel.data.status.last_active["binary_sensor.hwr"] = 116;
+  assert.equal(panel._roomPresentation("flur", 115).color, "#14b8a6");
+  assert.equal(panel._roomPresentation("wohn", 134).color, "#ef4444");
+  assert.equal(panel._roomPresentation("hwr", 135).color, "#ef4444");
+});
+
+test("sibling room zones inside the same room hand off over 10s when person moves between zones", () => {
+  const bedroomPlan = {
+    id: "og",
+    name: "Obergeschoss",
+    image: null,
+    width: 1000,
+    height: 600,
+    zones: {bedroom: [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]},
+    room_zones: {
+      left: {id: "left", room_id: "bedroom", name: "Bett links", points: [[0.1, 0.1], [0.45, 0.1], [0.45, 0.9], [0.1, 0.9]], sensor_ids: ["binary_sensor.left"]},
+      right: {id: "right", room_id: "bedroom", name: "Bett rechts", points: [[0.55, 0.1], [0.9, 0.1], [0.9, 0.9], [0.55, 0.9]], sensor_ids: ["binary_sensor.right"]},
+    },
+  };
+  const panel = Object.create(Panel.prototype);
+  panel._displayClockOffset = 0;
+  panel.imageURLs = new Map();
+  panel.data = {
+    config: {
+      rooms: {bedroom: {id: "bedroom", name: "Schlafzimmer"}},
+      windows: {},
+      floorplans: {og: bedroomPlan},
+      room_connections: [],
+      sensors: {
+        "binary_sensor.left": {entity_id: "binary_sensor.left", role: "interior_motion", room_id: "bedroom", enabled: true},
+        "binary_sensor.right": {entity_id: "binary_sensor.right", role: "interior_motion", room_id: "bedroom", enabled: true},
+      },
+      settings: {floorplan_disarmed_motion: true},
+    },
+    information: [],
+    status: {
+      active: false,
+      raw: {"binary_sensor.left": true, "binary_sensor.right": true},
+      last_triggered: {"binary_sensor.left": 100, "binary_sensor.right": 105},
+      last_active: {"binary_sensor.left": 100, "binary_sensor.right": 105},
+      sensor_hold: {"binary_sensor.left": 30, "binary_sensor.right": 30},
+      quarantine: {},
+      rooms: {bedroom: {level: 0, confirmed: false, motion: ["binary_sensor.left", "binary_sensor.right"], open: [], persons: [], quarantined: []}},
+    },
+  };
+
+  // At t=115 (10s after moving to right zone): left zone has faded completely to 0 even though Shelly raw=true, right zone is full red!
+  const svg = panel._renderPlanSvg(bedroomPlan, true, false, true, 115).svg;
+  assert.match(svg, /data-room-zone="left"[\s\S]*?fill-opacity="0"/);
+  assert.match(svg, /data-room-zone="right"[\s\S]*?fill-opacity="\.32"/);
 });
