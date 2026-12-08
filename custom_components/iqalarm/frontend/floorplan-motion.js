@@ -48,6 +48,24 @@ function siblingZoneTransfer(plan, roomId, sourceSensorId, otherSensorId) {
   return otherZones.some(z => !z.sensor_ids.includes(sourceSensorId));
 }
 
+const TRANSIT_BRIDGE_GRACE_SECONDS = 5;
+
+function roomWasActiveAt(sensors, status, roomId, targetTime, serverTime, at) {
+  for (const s of sensors) {
+    if (s.room_id !== roomId) continue;
+    if (!isTrackableMotionSensor(s, status)) continue;
+    const raw = status.raw?.[s.entity_id];
+    if (raw == null) continue;
+    const trig = validTimestamp(status.last_triggered?.[s.entity_id], serverTime, at);
+    const last = validTimestamp(status.last_active?.[s.entity_id], serverTime, at);
+    const refTrig = trig ?? last;
+    if (refTrig === null || refTrig > targetTime + 0.05) continue;
+    if (raw === true) return true;
+    if (last !== null && last >= targetTime - TRANSIT_BRIDGE_GRACE_SECONDS) return true;
+  }
+  return false;
+}
+
 function findHandoffTime(panel, sensor, triggeredAt, at, plan) {
   if (triggeredAt === null || !sensor.room_id) return null;
   const status = panel.data?.status || {};
@@ -68,7 +86,21 @@ function findHandoffTime(panel, sensor, triggeredAt, at, plan) {
 
     let plausible = false;
     if (other.room_id !== sensor.room_id) {
-      plausible = neighbors.has(other.room_id);
+      if (neighbors.has(other.room_id)) {
+        plausible = true;
+      } else {
+        // 2-hop bridge when an intermediate transit room (e.g. hallway Shelly) is still
+        // hardware-ON / in its blind window at the time of the return walk and therefore
+        // could not emit a fresh off->on edge.
+        const otherNeighbors = connectedRoomSet(config, other.room_id);
+        for (const mid of neighbors) {
+          if (mid === other.room_id || !otherNeighbors.has(mid)) continue;
+          if (roomWasActiveAt(sensors, status, mid, otherTriggered, serverTime, at)) {
+            plausible = true;
+            break;
+          }
+        }
+      }
     } else {
       plausible = allPlans.some(fp => siblingZoneTransfer(fp, sensor.room_id, sensor.entity_id, other.entity_id));
     }

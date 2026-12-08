@@ -460,8 +460,67 @@ test("sibling room zones inside the same room hand off over 10s when person move
     },
   };
 
-  // At t=115 (10s after moving to right zone): left zone has faded completely to 0 even though Shelly raw=true, right zone is full red!
+  // At t=115 (10s after moving to right zone): left zone has faded completely to 0 even though Shelly raw=true, right zone is full purple!
   const svg = panel._renderPlanSvg(bedroomPlan, true, false, true, 115).svg;
   assert.match(svg, /data-room-zone="left"[\s\S]*?fill-opacity="0"/);
   assert.match(svg, /data-room-zone="right"[\s\S]*?fill-opacity="\.32"/);
+});
+
+test("return walk through still-ON hallway Shelly hands off old room without ghosting two people", () => {
+  const panel = Object.create(Panel.prototype);
+  panel._displayClockOffset = 0;
+  panel.data = {
+    config: {
+      rooms: {
+        buero: {id: "buero", name: "Büro"},
+        flur: {id: "flur", name: "Flur EG"},
+        wohn: {id: "wohn", name: "Wohnzimmer"},
+      },
+      windows: {},
+      room_connections: [["buero", "flur"], ["flur", "wohn"]],
+      sensors: {
+        "binary_sensor.buero": {entity_id: "binary_sensor.buero", role: "interior_motion", room_id: "buero", enabled: true},
+        "binary_sensor.flur": {entity_id: "binary_sensor.flur", role: "interior_motion", room_id: "flur", enabled: true},
+        "binary_sensor.wohn": {entity_id: "binary_sensor.wohn", role: "interior_motion", room_id: "wohn", enabled: true},
+      },
+      settings: {floorplan_disarmed_motion: true},
+    },
+    information: [],
+    status: {
+      active: false,
+      // Walk: Büro(100) -> Flur Shelly(103, stays hardware-ON until 142!) -> Wohn(106) -> back via Flur(112, still ON!) -> Büro(115)
+      raw: {"binary_sensor.buero": true, "binary_sensor.flur": true, "binary_sensor.wohn": false},
+      last_triggered: {"binary_sensor.buero": 115, "binary_sensor.flur": 103, "binary_sensor.wohn": 106},
+      last_active: {"binary_sensor.buero": 115, "binary_sensor.flur": 103, "binary_sensor.wohn": 116},
+      sensor_hold: {"binary_sensor.buero": 10, "binary_sensor.flur": 30, "binary_sensor.wohn": 10},
+      quarantine: {},
+      rooms: {
+        buero: {level: 0, confirmed: false, motion: ["binary_sensor.buero"], open: [], persons: [], quarantined: []},
+        flur: {level: 0, confirmed: false, motion: ["binary_sensor.flur"], open: [], persons: [], quarantined: []},
+        wohn: {level: 0, confirmed: false, motion: [], open: [], persons: [], quarantined: []},
+      },
+    },
+  };
+
+  // At t=120 (5s after returning to Büro): Wohnzimmer is halfway through 10s handoff fade without label; Büro is solid purple
+  const wohnMid = panel._roomPresentation("wohn", 120);
+  assert.equal(wohnMid.subLines.some(l => l.text === "Bewegung"), false);
+  assert.notEqual(wohnMid.color, "#a855f7");
+  assert.notEqual(wohnMid.color, "#14b8a6");
+  assert.equal(panel._roomPresentation("buero", 120).color, "#a855f7");
+
+  // At t=125 (10s after returning to Büro): Wohnzimmer is completely calm teal!
+  assert.equal(panel._roomPresentation("wohn", 125).color, "#14b8a6");
+
+  // At t=145: Flur Shelly has finally gone off at t=142; Wohnzimmer must NEVER pop back on!
+  panel.data.status.raw["binary_sensor.flur"] = false;
+  panel.data.status.last_active["binary_sensor.flur"] = 142;
+  panel.data.status.raw["binary_sensor.buero"] = false;
+  panel.data.status.last_active["binary_sensor.buero"] = 125;
+  assert.equal(panel._roomPresentation("wohn", 145).color, "#14b8a6");
+  assert.equal(panel._roomPresentation("buero", 144).color, "#a855f7");
+
+  // Contrast: if Flur was OFF well before Büro triggered (two separate people!), Wohnzimmer stays active!
+  panel.data.status.last_active["binary_sensor.flur"] = 108;
+  assert.notEqual(panel._roomPresentation("wohn", 145).color, "#14b8a6");
 });

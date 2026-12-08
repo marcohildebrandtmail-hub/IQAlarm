@@ -1,6 +1,6 @@
 /* Purely visual sub-zones inside rooms on a floorplan; never affects alarm logic. */
-import {roomVisualCenter} from "./floorplan-rooms.js?v=2.18.2";
-import {DISARMED_MOTION_COLOR, mixHex, sensorMotionVisual} from "./floorplan-motion.js?v=2.18.2";
+import {roomVisualCenter} from "./floorplan-rooms.js?v=2.18.3";
+import {DISARMED_MOTION_COLOR, mixHex, sensorMotionVisual} from "./floorplan-motion.js?v=2.18.3";
 
 const RECOGNITION_FADE_SECONDS = 1.5;
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
