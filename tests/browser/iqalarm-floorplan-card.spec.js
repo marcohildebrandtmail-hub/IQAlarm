@@ -164,8 +164,9 @@ test('server-clock activity expires in place without any backend update',async({
   });
   await expect(card.locator('[data-label-room="wc"]')).toContainText('Bewegung');
   await expect(card.locator('[data-label-room="wc"]')).not.toContainText('Interaktion');
-  await page.clock.fastForward(16000);
+  await page.clock.fastForward(31000);
   await expect(card.locator('[data-label-room="wc"] tspan')).toHaveCount(0);
+  await page.clock.fastForward(15000);
   await expect(card.locator('[data-label-room="wc"] rect')).toHaveAttribute('stroke','#14b8a6');
   expect(await card.evaluate(c=>c.shadowRoot.querySelector('svg')===window.oldSvg&&c.shadowRoot.querySelector('[data-label-room="wc"]')===window.oldLabel)).toBe(true);
 });

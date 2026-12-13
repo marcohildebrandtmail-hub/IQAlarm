@@ -291,7 +291,7 @@ test(`live colors fade when confirmation details disappear with reduced motion $
   });
   const room=panel.locator('g[data-room="living"]:not([data-label-room])').first();
   const fill=room.locator('polygon').nth(1);
-  await expect(fill).toHaveAttribute("fill","#ef4444");
+  await expect(fill).toHaveAttribute("fill","#a855f7");
   await expect(panel.locator('g[data-room="living"][data-label-room]').first()).toContainText("Bewegung");
   await page.waitForTimeout(1700);
   await panel.evaluate(el=>{
@@ -299,7 +299,7 @@ test(`live colors fade when confirmation details disappear with reduced motion $
     el.__ringNode=el.shadowRoot.querySelector('[data-level-ring]');
     el.data.status.raw["binary_sensor.level_motion"]=false;
     el.data.status.rooms.living.motion=[];
-    el.data.status.last_active["binary_sensor.level_motion"]=Date.now()/1000-16;
+    el.data.status.last_active["binary_sensor.level_motion"]=Date.now()/1000-46;
     el.data.status.rule_progress=[];
     el._render();
   });
@@ -308,7 +308,7 @@ test(`live colors fade when confirmation details disappear with reduced motion $
   expect(await panel.evaluate(el=>el.__ringNode===el.shadowRoot.querySelector('[data-level-ring]'))).toBe(true);
   await page.waitForTimeout(300);
   const intermediate=await fill.evaluate(el=>getComputedStyle(el).fill);
-  expect(intermediate).not.toBe("rgb(20, 184, 166)");expect(intermediate).not.toBe("rgb(239, 68, 68)");
+  expect(intermediate).not.toBe("rgb(20, 184, 166)");expect(intermediate).not.toBe("rgb(168, 85, 247)");
   const label=panel.locator('g[data-room="living"][data-label-room]').first();
   await expect(label).not.toContainText("Ruhig");await expect(label).not.toContainText("Sensor");await expect(label).not.toContainText("Bestätigte Korrelation");
   await expect(label).toContainText("Wohnzimmer");await expect(label).not.toContainText("Bewegung");

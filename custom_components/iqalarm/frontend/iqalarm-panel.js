@@ -1,17 +1,17 @@
-import {sensorTypeField, sensorTypeChoices, setSensorType, sensorListGroup, isSensorInput, suggestedSensorType, createSensor, SENSOR_TYPES} from "./sensor-types.js?v=2.19.1";
-import {insideRoomChoices, outsideInsideControls, outsideInsideSVG, renderOutsideInside, setOutsideInside} from "./outside-inside.js?v=2.19.1";
-import {openRobotDialog, readRobotForm, renderCoverage, updateRobotStatuses} from "./robots.js?v=2.19.1";
-import {TOPOLOGY_CSS, connectionEditor, imageControls, roomConnections, setRoomConnection} from "./floorplan-topology.js?v=2.19.1";
-import {SUBZONE_EDITOR_CSS, SUBZONE_VIEW_CSS, evaluateRoomZones, roomZoneEditor, roomZoneEditorSVG, roomZoneLiveSVG} from "./floorplan-subzones.js?v=2.19.1";
-import {DISARMED_MOTION_COLOR, mixHex, sensorMotionVisual} from "./floorplan-motion.js?v=2.19.1";
-import {LIVE_VIEW_CSS, patchHTML, patchNode, statusRings, triggerRows, recognitionDisplayData, displayedLevel} from "./live-view.js?v=2.19.1";
-import {RULE_SOURCES_CSS, updateRuleSources} from "./rule-sources.js?v=2.19.1";
-import {bindIconFields, iconField, MDI_ICON, roomSymbol, sensorSymbol, symbolHTML} from "./display-icons.js?v=2.19.1";
-import {DraftJournal} from "./floorplan-drafts.js?v=2.19.1";
-import {renderLevels, renderProfiles, renderConfirmationContext, openRuleDialog, readRuleForm, readAutomaticDetection, readPersonDetection, readAlarmEscalation} from "./level-configuration.js?v=2.19.1";
-import "./window-assistant.js?v=2.19.1";
-import {alignPlanZones, buildGraphicZones, graphicViewBox, hasRoomReference, mergePolygons, orthogonalizePolygon, randomId, resolveRoom, roomGroups, roomVisualCenter} from "./floorplan-rooms.js?v=2.19.1";
-/* IQAlarm 2.19.1 · native ES module · no CDN, framework or build required. */
+import {sensorTypeField, sensorTypeChoices, setSensorType, sensorListGroup, isSensorInput, suggestedSensorType, createSensor, SENSOR_TYPES} from "./sensor-types.js?v=2.19.2";
+import {insideRoomChoices, outsideInsideControls, outsideInsideSVG, renderOutsideInside, setOutsideInside} from "./outside-inside.js?v=2.19.2";
+import {openRobotDialog, readRobotForm, renderCoverage, updateRobotStatuses} from "./robots.js?v=2.19.2";
+import {TOPOLOGY_CSS, connectionEditor, imageControls, roomConnections, setRoomConnection} from "./floorplan-topology.js?v=2.19.2";
+import {SUBZONE_EDITOR_CSS, SUBZONE_VIEW_CSS, evaluateRoomZones, roomZoneEditor, roomZoneEditorSVG, roomZoneLiveSVG} from "./floorplan-subzones.js?v=2.19.2";
+import {DISARMED_MOTION_COLOR, mixHex, sensorMotionVisual} from "./floorplan-motion.js?v=2.19.2";
+import {LIVE_VIEW_CSS, patchHTML, patchNode, statusRings, triggerRows, recognitionDisplayData, displayedLevel} from "./live-view.js?v=2.19.2";
+import {RULE_SOURCES_CSS, updateRuleSources} from "./rule-sources.js?v=2.19.2";
+import {bindIconFields, iconField, MDI_ICON, roomSymbol, sensorSymbol, symbolHTML} from "./display-icons.js?v=2.19.2";
+import {DraftJournal} from "./floorplan-drafts.js?v=2.19.2";
+import {renderLevels, renderProfiles, renderConfirmationContext, openRuleDialog, readRuleForm, readAutomaticDetection, readPersonDetection, readAlarmEscalation} from "./level-configuration.js?v=2.19.2";
+import "./window-assistant.js?v=2.19.2";
+import {alignPlanZones, buildGraphicZones, graphicViewBox, hasRoomReference, mergePolygons, orthogonalizePolygon, randomId, resolveRoom, roomGroups, roomVisualCenter} from "./floorplan-rooms.js?v=2.19.2";
+/* IQAlarm 2.19.2 · native ES module · no CDN, framework or build required. */
 const WINDOW_CSS = `.window-group{padding:18px 0;border-bottom:1px solid var(--divider-color,#dce3ec)}.window-inputs{margin:14px 0 0 24px;padding-left:18px;border-left:2px solid var(--divider-color,#dce3ec)}.window-inputs code{display:block;font-size:10px;overflow-wrap:anywhere;color:var(--secondary-text-color,#64758b)}.information{border-color:color-mix(in srgb,var(--primary-color,#2986bb) 25%,transparent)}.information summary,details.banner summary{cursor:pointer;font-size:13px}.information ha-icon{color:var(--primary-color,#2986bb)}`;
 const RECOGNITION_FADE_SECONDS = 1.5;
 const CATEGORIES={information:"Information",warning:"Warnung",alarm:"Alarm",fault:"Störung",isolated:"Isoliert"};
@@ -1624,7 +1624,7 @@ class IQAlarmPanel extends HTMLElement {
     const ovMainOp = hasAlphaFade ? fmtOp(0.22 * overlayIntensity) : "0";
     const ovStrokeOp = hasAlphaFade ? fmtOp(overlayIntensity) : "0";
     const corners = graphic ? points.map(([x,y]) => `<circle class="room-corner" cx="${Math.round(x*plan.width*10)/10}" cy="${Math.round(y*plan.height*10)/10}" r="${Math.max(2.2,base*.0035)}" fill="${color}" fill-opacity=".85"/>`).join("") : "";
-    return `<g data-room="${esc(room)}" style="--room-fade-duration:${presentation.fadeSeconds??1.5}s" ${this.readOnlyFloorplan?"":"role=\"button\" tabindex=\"0\" "}aria-label="${esc([roomName,...presentation.subLines.map(line => line.text)].join(": "))}"><polygon class="room-glow${animClass}" points="${ptsAttr}" fill="${polyColor}" fill-opacity="${glowOp}" stroke="${polyColor}" stroke-width="${activeAlert && !hasAlphaFade ? 8 : 5}" stroke-opacity=".28" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon points="${ptsAttr}" fill="${polyColor}" fill-opacity="${mainOp}" stroke="${polyColor}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon class="room-glow" points="${ptsAttr}" fill="${ovColor}" fill-opacity="${ovGlowOp}" stroke="${ovColor}" stroke-width="${hasAlphaFade ? 8 : 0}" stroke-opacity="${hasAlphaFade ? fmtOp(0.32 * overlayIntensity) : "0"}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon class="room-inner" points="${ptsAttr}" fill="${ovColor}" fill-opacity="${ovMainOp}" stroke="${ovColor}" stroke-width="2.5" stroke-opacity="${ovStrokeOp}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon class="room-inner" points="${ptsAttr}" fill="none" stroke="#e2f1ff" stroke-opacity=".32" stroke-width="1" stroke-dasharray="5 4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${corners}</g>`;
+    return `<g data-room="${esc(room)}" style="--room-fade-duration:${presentation.fadeSeconds??1.5}s" ${this.readOnlyFloorplan?"":"role=\"button\" tabindex=\"0\" "}aria-label="${esc([roomName,...presentation.subLines.map(line => line.text)].join(": "))}"><polygon class="room-glow${animClass}" points="${ptsAttr}" fill="${polyColor}" fill-opacity="${glowOp}" stroke="${polyColor}" stroke-width="${activeAlert && !hasAlphaFade ? 8 : 5}" stroke-opacity=".28" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon points="${ptsAttr}" fill="${polyColor}" fill-opacity="${mainOp}" stroke="${polyColor}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon class="room-inner" points="${ptsAttr}" fill="${ovColor}" fill-opacity="${ovGlowOp}" stroke="${ovColor}" stroke-width="${hasAlphaFade ? 8 : 0}" stroke-opacity="${hasAlphaFade ? fmtOp(0.32 * overlayIntensity) : "0"}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon class="room-inner" points="${ptsAttr}" fill="${ovColor}" fill-opacity="${ovMainOp}" stroke="${ovColor}" stroke-width="2.5" stroke-opacity="${ovStrokeOp}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polygon class="room-inner" points="${ptsAttr}" fill="none" stroke="#e2f1ff" stroke-opacity=".32" stroke-width="1" stroke-dasharray="5 4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${corners}</g>`;
   }
 
   _zoneLabelSVG(plan,room,points,graphic = false,scale = 1,presentation = this._roomPresentation(room)) {

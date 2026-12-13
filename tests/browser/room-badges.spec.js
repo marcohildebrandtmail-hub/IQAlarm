@@ -222,9 +222,9 @@ for(const width of [1440,390])test(`disarmed correlation cannot retain a red flo
   });
   const room=page.locator('g[data-room="hall"]:not([data-label-room]) polygon').nth(1);
   const label=page.locator('[data-label-room="hall"]');
-  await expect(room).toHaveAttribute("fill","#ef4444");
+  await expect(room).toHaveAttribute("fill","#a855f7");
   await expect(label).toContainText("Bewegung");
-  await page.clock.fastForward(16000);
+  await page.clock.fastForward(46000);
   await expect(label).not.toContainText("Bewegung");
   await expect(label).not.toContainText("Bestätigter Alarm");
   await expect(room).toHaveAttribute("fill","#14b8a6");
@@ -261,18 +261,19 @@ for(const width of [1440,390])for(const route of ["render","timer"])test(`motion
       text:panel.shadowRoot.querySelector('[data-label-room="hall"]').textContent,
       color:panel.__clockShape.getAttribute("fill"),connected:panel.__clockShape.isConnected};
   },route);
-  expect(immediate).toEqual({sensor:"Kürzlich",text:"Flur UGBewegung",color:"#ef4444",connected:true});
+  expect(immediate).toEqual({sensor:"Kürzlich",text:"Flur UGBewegung",color:"#a855f7",connected:true});
   const state=page.locator('[data-sensor-state-id="binary_sensor.motion"]'),label=page.locator('[data-label-room="hall"]');
-  for(const step of [100,900,13000]){
+  for(const step of [100,900,13000,15000]){
     await page.clock.fastForward(step);
     await expect(state).toHaveText("Kürzlich");
     await expect(label).toContainText("Bewegung");
   }
   await page.clock.fastForward(2000);
   await expect(label).not.toContainText("Bewegung");
-  await expect(page.locator('g[data-room="hall"]:not([data-label-room]) polygon').nth(1)).toHaveAttribute("fill","#14b8a6");
-  await page.clock.fastForward(15000);
   await expect(state).toHaveText("Ruhig");
+  await page.clock.fastForward(15000);
+  await expect(page.locator('g[data-room="hall"]:not([data-label-room]) polygon').nth(1)).toHaveAttribute("fill","#14b8a6");
+  await expect(page.locator('g[data-room="hall"]:not([data-label-room]) polygon').nth(3)).toHaveAttribute("fill-opacity","0");
 });
 
 for(const width of [1440,390])test(`room badge and sensor row expire together without a new message at ${width}px`,async({page})=>{

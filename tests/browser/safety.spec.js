@@ -157,7 +157,7 @@ test("window wizard supports explicit enum contact values",async({page})=>{
   expect(saved.status.raw[`binary_sensor.iqalarm_window_${window.id}`]).toBe(true);
 });
 
-test("motion label and red room expire together after fifteen seconds without another event",async({page})=>{
+test("motion label hides early and purple room fades out without another event",async({page})=>{
   await page.clock.install();
   await state(page,"binary_sensor.qa_floorplan_motion","off");
   const data=await ws(page,"get");
@@ -168,19 +168,23 @@ test("motion label and red room expire together after fifteen seconds without an
   data.config.settings.floorplan_disarmed_motion=true;
   await save(page,data.config);
   const shape=page.locator('#floorplan-qa_motion g[data-room="qa_motion"]:not([data-label-room]) .room-glow');
+  const overlay=page.locator('#floorplan-qa_motion g[data-room="qa_motion"]:not([data-label-room]) polygon').nth(3);
   const label=page.locator('#floorplan-qa_motion [data-label-room="qa_motion"] .room-sub');
   await state(page,"binary_sensor.qa_floorplan_motion","on");
   await expect(label).toContainText("Bewegung");
-  await expect(shape).toHaveAttribute("fill","#ef4444");
+  await expect(shape).toHaveAttribute("fill","#a855f7");
   await state(page,"binary_sensor.qa_floorplan_motion","off");
   await expect.poll(()=>page.locator("iqalarm-panel").evaluate(el=>el.data.status.raw["binary_sensor.qa_floorplan_motion"])).toBe(false);
-  await page.clock.fastForward(14000);
+  await page.clock.fastForward(28000);
   await expect(label).toContainText("Bewegung");
-  await expect(shape).toHaveAttribute("fill","#ef4444");
-  await page.clock.fastForward(2000);
+  await expect(shape).toHaveAttribute("fill","#a855f7");
+  await page.clock.fastForward(3000);
+  await expect(label).toHaveCount(0);
+  await page.clock.fastForward(15000);
   await expect(label).toHaveCount(0);
   await expect(page.locator('#floorplan-qa_motion [data-label-room="qa_motion"]')).toContainText("QA Bewegung");
   await expect(shape).toHaveAttribute("fill","#14b8a6");
+  await expect(overlay).toHaveAttribute("fill-opacity","0");
   const current=await ws(page,"get");
   expect(current.status.rooms.qa_motion.level).toBe(2);
   expect(current.status.rooms.qa_motion.confirmed).toBe(false);

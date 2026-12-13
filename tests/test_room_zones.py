@@ -16,16 +16,32 @@ def _bedroom_config(with_zones: bool = True) -> Configuration:
     rooms = {"bedroom": Room("bedroom", "Schlafzimmer"), "hall": Room("hall", "Flur")}
     sensors = {
         "binary_sensor.bed_left": SensorConfig(
-            "binary_sensor.bed_left", "interior_motion", room_id="bedroom", name="Bett links", source_id="src_left"
+            "binary_sensor.bed_left",
+            "interior_motion",
+            room_id="bedroom",
+            name="Bett links",
+            source_id="src_left",
         ),
         "binary_sensor.bed_right": SensorConfig(
-            "binary_sensor.bed_right", "interior_motion", room_id="bedroom", name="Bett rechts", source_id="src_right"
+            "binary_sensor.bed_right",
+            "interior_motion",
+            room_id="bedroom",
+            name="Bett rechts",
+            source_id="src_right",
         ),
         "binary_sensor.bedroom_window": SensorConfig(
-            "binary_sensor.bedroom_window", "entry_contact", room_id="bedroom", name="Fenster", source_id="src_win"
+            "binary_sensor.bedroom_window",
+            "entry_contact",
+            room_id="bedroom",
+            name="Fenster",
+            source_id="src_win",
         ),
         "binary_sensor.hall_motion": SensorConfig(
-            "binary_sensor.hall_motion", "interior_motion", room_id="hall", name="Flur", source_id="src_hall"
+            "binary_sensor.hall_motion",
+            "interior_motion",
+            room_id="hall",
+            name="Flur",
+            source_id="src_hall",
         ),
     }
     room_zones = (

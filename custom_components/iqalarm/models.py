@@ -728,8 +728,7 @@ def _validate_polygon(points: Any) -> None:
         for coordinate in point:
             number(coordinate, 0, 1, "Eckpunkt")
     area = sum(
-        a[0] * b[1] - b[0] * a[1]
-        for a, b in zip(points, points[1:] + points[:1], strict=True)
+        a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1], strict=True)
     )
     if abs(area) < 0.00001:
         raise ValueError("Bereich muss eine Fläche einschließen")
