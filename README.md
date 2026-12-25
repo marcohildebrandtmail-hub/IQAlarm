@@ -235,8 +235,8 @@ Das Logbuch erklärt passende Auslöseketten und abgelehnte räumliche Kombinati
 
 ### IQAlarm-Dashboard-Karte
 
-Die kompakte Karte **IQAlarm** zeigt den vorhandenen Levelring, den Profilstatus,
-den Bestätigungsgrad beziehungsweise das Überwachungsrisiko und die laufenden
+Die kompakte Karte **IQAlarm** zeigt den vorhandenen Levelring, den
+Bestätigungsgrad beziehungsweise das Überwachungsrisiko und die laufenden
 Start-/Eskalationstimer. Sie enthält keine Bedientasten und ruft keine
 Geräteaktionen auf. Darstellung und Ablaufzeiten verwenden dieselben Funktionen
 und Live-Daten wie das IQAlarm-Panel. Bei Verbindungsverlust wird der alte Status
