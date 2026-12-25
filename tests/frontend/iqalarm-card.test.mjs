@@ -9,17 +9,20 @@ const {recognitionDisplayData}=await import("../../custom_components/iqalarm/fro
 function data(){return {config:{secure_stage_id:"1",settings:{startup_delay_seconds:60},robots:{},stages:["Deaktiviert","Sicher","Umfeld","Verdacht","Alarm","Alarmstufe 2"].map((name,i)=>({id:String(i),name,color:"#081dba"})),automatic_detection:{stage_id:"3",promote_seconds:30}},status:{active:true,mode:"active",profile_id:"away",profile_name:"Abwesend",level:2,stage_id:"2",stage_name:"Umfeld",rule_progress:[{stage_id:"2",current:2,target:3}],rooms:{}}};}
 
 test("card uses the real stage and grade without controls or script markup",()=>{
-  const d=data();d.status.profile_name='<img src=x onerror="bad()">';
+  const d=data();d.status.stage_name='<img src=x onerror="bad()">';
   const html=cardMarkup(d,100);
   assert.match(html,/Bestätigungsgrad 2\/3/);assert.match(html,/&lt;img/);
   assert.doesNotMatch(html,/<img|<button|<input|<select|<script/);
   assert.equal(window.customCards[0].type,"iqalarm-card");
 });
+test("card leaves out the profile name",()=>{
+  assert.doesNotMatch(cardMarkup(data(),100),/Abwesend/);
+});
 test("disarmed card never shows an old alarm or internal observation grade",()=>{
   const d=data();Object.assign(d.status,{active:false,mode:"inactive",level:5,stage_name:"Alarm",profile_id:null});
   const html=cardMarkup(d,100);
   assert.match(html,/Deaktiviert/);assert.match(html,/>0<\/text>/);
-  assert.doesNotMatch(html,/Bestätigungsgrad|>Abwesend</);
+  assert.doesNotMatch(html,/Bestätigungsgrad|Abwesend|Anlage aus/);
 });
 test("shared timer projection expires reports and returns to the real secure baseline",()=>{
   const d=data(),reports=[{role:"perimeter_camera",entity_id:"binary_sensor.person",timestamp:90,expires_at:110}];

@@ -30,7 +30,8 @@ for(const width of [150,320])for(const dark of [false,true])test(`compact read-o
   },{width,dark});
   const card=page.locator('iqalarm-card');
   await expect(card.locator('svg')).toHaveAttribute('aria-label','Alarmstufe 2, Bestätigungsgrad 2 von 3');
-  await expect(card).toContainText('Abwesend');
+  await expect(card).not.toContainText('Abwesend');
+  expect(await card.evaluate(c=>c.getBoundingClientRect().height)).toBeLessThanOrEqual(184);
   await expect(card.locator('button,input,select,a')).toHaveCount(0);
   expect(await card.evaluate(c=>{const a=c.getBoundingClientRect(),b=c.shadowRoot.querySelector('svg').getBoundingClientRect();return b.left>=a.left&&b.right<=a.right;})).toBe(true);
   expect(await page.evaluate(()=>window.requests)).toEqual([{type:'iqalarm/dashboard/subscribe'}]);
