@@ -351,7 +351,16 @@ async def verify(hass, target) -> str:
             assert (await ws.receive_json())["error"]["code"] == "unauthorized"
             await ws.send_json({"id": 3, "type": "iqalarm/dashboard/get"})
             result = (await ws.receive_json())["result"]
-            assert set(result) == {"available", "config", "status", "information", "window_details"}
+            assert set(result) == {
+                "available",
+                "version",
+                "config",
+                "status",
+                "information",
+                "window_details",
+            }
+            manifest = json.loads((ROOT / "custom_components/iqalarm/manifest.json").read_text())
+            assert result["version"] == manifest["version"]
             assert result["config"]["rooms"]["living"]["name"] == "Wohnzimmer"
             assert {"actions", "profiles", "rules", "external_monitoring"}.isdisjoint(
                 result["config"]

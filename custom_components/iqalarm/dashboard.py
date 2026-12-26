@@ -1,5 +1,7 @@
 """Read-only data shared with authenticated Home Assistant dashboard viewers."""
 
+from .const import VERSION
+
 
 def _pick(data, fields):
     return {key: data[key] for key in fields.split() if key in data}
@@ -48,6 +50,7 @@ def dashboard_snapshot(instance):
 
     return {
         "available": True,
+        "version": VERSION,
         "status": display,
         "config": {
             **_pick(config, "secure_stage_id room_connections floorplans"),

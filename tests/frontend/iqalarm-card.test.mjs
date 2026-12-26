@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 globalThis.HTMLElement=class {};
 globalThis.window={};
 globalThis.customElements={get:()=>false,define(){}};
-const {cardMarkup,selectedFloorplans}=await import("../../custom_components/iqalarm/frontend/iqalarm-card.js");
+const {cardMarkup,reloadAllowed,selectedFloorplans}=await import("../../custom_components/iqalarm/frontend/iqalarm-card.js");
 const {recognitionDisplayData}=await import("../../custom_components/iqalarm/frontend/live-view.js");
 
 function data(){return {config:{secure_stage_id:"1",settings:{startup_delay_seconds:60},robots:{},stages:["Deaktiviert","Sicher","Umfeld","Verdacht","Alarm","Alarmstufe 2"].map((name,i)=>({id:String(i),name,color:"#081dba"})),automatic_detection:{stage_id:"3",promote_seconds:30}},status:{active:true,mode:"active",profile_id:"away",profile_name:"Abwesend",level:2,stage_id:"2",stage_name:"Umfeld",rule_progress:[{stage_id:"2",current:2,target:3}],rooms:{}}};}
@@ -71,4 +71,19 @@ test("missing plans show no invented rooms and retain the existing virtual-room 
   const plans=selectedFloorplans({config:{rooms:{hall:{id:"hall"}}}});
   assert.equal(plans[0].id,"virtual");
   assert.throws(()=>selectedFloorplans({config:{rooms:{hall:{id:"hall"}}}},"removed"),/nicht gefunden/);
+});
+
+test("an outdated page reloads at most three times and never while editing",async()=>{
+  const {readFile}=await import("node:fs/promises");
+  const current=JSON.parse(await readFile(new URL("../../custom_components/iqalarm/manifest.json",import.meta.url),"utf8")).version;
+  assert.equal(reloadAllowed(current,null,"",0),null);
+  assert.equal(reloadAllowed(undefined,null,"",0),null);
+  assert.equal(reloadAllowed("99.0.0",null,"?edit=1",0),null);
+  let stored=null;
+  for(const at of [0,30000,60000]){
+    stored=reloadAllowed("99.0.0",stored,"",at);assert.equal(stored.at,at);
+    assert.equal(reloadAllowed("99.0.0",stored,"",at+1000),null);
+  }
+  assert.equal(reloadAllowed("99.0.0",stored,"",900000),null);
+  assert.equal(reloadAllowed("99.0.1",stored,"",900000).count,1);
 });

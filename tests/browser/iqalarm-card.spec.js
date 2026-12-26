@@ -139,3 +139,11 @@ test('a removed card releases a subscription that finishes late',async({page})=>
   });
   await expect.poll(()=>page.evaluate(()=>window.lateStops)).toBe(1);
 });
+test('a newer server version reloads an outdated page once, but not while editing',async({page})=>{
+  let loads=0;page.on('load',()=>loads++);
+  await page.evaluate(()=>{history.replaceState(null,'','?edit=1');window.receive({...window.data,version:'99.0.0'});});
+  await page.waitForTimeout(300);expect(loads).toBe(0);
+  await page.evaluate(()=>{history.replaceState(null,'','/card');window.receive({...window.data,version:'99.0.0'});});
+  await expect.poll(()=>loads).toBe(1);
+  expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('iqalarm-card-reload')))).toMatchObject({version:'99.0.0',count:1});
+});
