@@ -1,5 +1,30 @@
 /* Read-only Lovelace card. Rendering and timer projection are shared with IQAlarm. */
-import {LIVE_VIEW_CSS,patchHTML,recognitionDisplayData,statusRings,displayedLevel} from "./live-view.js?v=2.20.0";
+import {LIVE_VIEW_CSS,patchHTML,recognitionDisplayData,statusRings,displayedLevel} from "./live-view.js?v=2.20.1";
+
+const LOADED_VERSION="2.20.1";
+const RELOAD_KEY="iqalarm-card-reload";
+/* After an update an open page keeps the old module, because custom elements cannot
+   be redefined. Reload it, but never while a dashboard is being edited and at most
+   three times per version, so an unreachable update can never cause a reload loop. */
+export function reloadAllowed(version,stored,search,now) {
+  if(!version||version===LOADED_VERSION||new URLSearchParams(search).get("edit")==="1")return null;
+  const last=stored?.version===version?stored:{count:0,at:-Infinity};
+  if(last.count>=3||now-last.at<30000)return null;
+  return {version,count:last.count+1,at:now};
+}
+async function reloadOutdatedPage(version) {
+  try {
+    const next=reloadAllowed(version,JSON.parse(sessionStorage.getItem(RELOAD_KEY)||"null"),location.search,Date.now());
+    if(!next)return;
+    sessionStorage.setItem(RELOAD_KEY,JSON.stringify(next));
+    // The service worker may otherwise answer the reload with the stored old page.
+    if(globalThis.caches)for(const name of await caches.keys()){
+      const cache=await caches.open(name);
+      for(const url of new Set(["/",location.pathname,location.href]))await cache.delete(url,{ignoreSearch:true});
+    }
+  }catch{return;}
+  location.reload();
+}
 
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const css=`
@@ -91,6 +116,7 @@ export class IQAlarmCard extends HTMLElement {
       const unsubscribe=await this._hass.connection.subscribeMessage(data=>{
         if(!this.isConnected||generation!==this._generation)return;
         if(data.available===false){this._live=false;this._message="IQAlarm nicht verfügbar";this._render();return;}
+        reloadOutdatedPage(data.version);
         if(!data.status||!data.config?.stages)return;
         this._data=data;this._live=true;this._retryDelay=1000;
         this._serverTime=Number.isFinite(data.status.server_time)?data.status.server_time:Date.now()/1000;
@@ -253,7 +279,7 @@ export class IQAlarmFloorplanCard extends IQAlarmCard {
     if(!this._live||!this._data){patchHTML(host,`<p class="message" role="status">${esc(this._message||"Verbinde mit IQAlarm …")}</p>`);return;}
     if(!this._floorplanRenderer){
       if(!this._rendererPromise&&!this._rendererFailed){
-        this._rendererPromise=import("./iqalarm-panel.js?v=2.20.0").then(module=>{
+        this._rendererPromise=import("./iqalarm-panel.js?v=2.20.1").then(module=>{
           this._floorplanRenderer=module;this.shadowRoot.querySelector("style").textContent=LIVE_VIEW_CSS+module.FLOORPLAN_VIEW_CSS+floorplanCss;
           if(this.isConnected)this._render();
         }).catch(()=>{this._rendererFailed=true;if(this.isConnected)this._render();});
