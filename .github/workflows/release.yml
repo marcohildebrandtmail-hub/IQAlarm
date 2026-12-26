@@ -1,0 +1,32 @@
+name: Release IQAlarm
+# Veröffentlicht die Version aus manifest.json, sobald sie auf main liegt und noch keinen Release hat.
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency:
+  group: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Release erstellen, falls noch nicht vorhanden
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(jq -er .version custom_components/iqalarm/manifest.json)
+          tag="v$version"
+          if gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name' > "$RUNNER_TEMP/tags" && grep -Fxq "$tag" "$RUNNER_TEMP/tags"; then
+            echo "$tag ist bereits veröffentlicht."
+            exit 0
+          fi
+          python scripts/package_release.py --output "$RUNNER_TEMP/dist"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "IQAlarm $version" \
+            --notes-file "RELEASE-$version.md" \
+            "$RUNNER_TEMP/dist/iqalarm-$version.zip" "$RUNNER_TEMP/dist/SHA256SUMS.json"
