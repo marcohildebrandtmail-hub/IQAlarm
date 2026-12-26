@@ -13,10 +13,11 @@ test("card uses the real stage and grade without controls or script markup",()=>
   const html=cardMarkup(d,100);
   assert.match(html,/Bestätigungsgrad 2\/3/);assert.match(html,/&lt;img/);
   assert.doesNotMatch(html,/<img|<button|<input|<select|<script/);
-  assert.equal(window.customCards[0].type,"iqalarm-card");
+  assert.deepEqual(window.customCards.slice(0,3).map(card=>card.type),["iqalarm-card-large","iqalarm-card","iqalarm-card-small"]);
 });
-test("card leaves out the profile name",()=>{
-  assert.doesNotMatch(cardMarkup(data(),100),/Abwesend/);
+test("only the large card shows the profile name",()=>{
+  assert.match(cardMarkup(data(),100,"large"),/>Abwesend</);
+  for(const size of [undefined,"medium","small"])assert.doesNotMatch(cardMarkup(data(),100,size),/Abwesend/);
 });
 test("disarmed card never shows an old alarm or internal observation grade",()=>{
   const d=data();Object.assign(d.status,{active:false,mode:"inactive",level:5,stage_name:"Alarm",profile_id:null});

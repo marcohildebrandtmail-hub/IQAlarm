@@ -1,5 +1,5 @@
 /* Read-only Lovelace card. Rendering and timer projection are shared with IQAlarm. */
-import {LIVE_VIEW_CSS,patchHTML,recognitionDisplayData,statusRings,displayedLevel} from "./live-view.js?v=2.19.3";
+import {LIVE_VIEW_CSS,patchHTML,recognitionDisplayData,statusRings,displayedLevel} from "./live-view.js?v=2.20.0";
 
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const css=`
@@ -8,19 +8,23 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden}
 .content{display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;min-height:180px;padding:12px;text-align:center;gap:6px}
 .level-display{display:flex;flex-direction:column;align-items:center;gap:6px;width:144px;max-width:100%}
 .status-rings{width:108px;max-width:100%;height:auto;aspect-ratio:1}
+.profile{font-size:15px;font-weight:600;margin:0;max-width:100%;overflow-wrap:anywhere}
+.content.large{min-height:220px;padding:18px 12px;gap:8px}.large .status-rings{width:144px}
+.content.small{min-height:118px;padding:6px;gap:2px}.small .level-display{gap:3px}.small .status-rings{width:68px}
 .level-caption{font-size:12px;font-weight:700;color:var(--level-color);overflow-wrap:anywhere}
 .entry,.message{font-size:12px;color:var(--iq-muted);margin:0;overflow-wrap:anywhere}
 .grade-caption{max-width:100%;overflow-wrap:anywhere}
 `;
 
-export function cardMarkup(data,now) {
+export function cardMarkup(data,now,size="medium") {
   const display=recognitionDisplayData(data,now),s=display.status;
   const active=Boolean(s.active&&s.profile_id);
   const stage=display.config.stages[displayedLevel(s)];
   const color=/^#[a-f\d]{6}$/i.test(stage?.color)?stage.color:"var(--primary-color)";
   const remaining=active&&Number.isFinite(s.pending_until)?Math.max(0,Math.ceil(s.pending_until-now)):null;
   const entry=remaining===null?"":`<p class="entry">Eingangsverzögerung ${String(Math.floor(remaining/60)).padStart(2,"0")}:${String(remaining%60).padStart(2,"0")}</p>`;
-  return `<div class="content" style="--level-color:${color}">${statusRings(display,now)}${entry}</div>`;
+  const profile=size==="large"?`<p class="profile">${esc(active?s.profile_name||"IQAlarm":"Anlage aus")}</p>`:"";
+  return `<div class="content ${size}" style="--level-color:${color}">${statusRings(display,now)}${profile}${entry}</div>`;
 }
 
 export class IQAlarmCard extends HTMLElement {
@@ -33,6 +37,7 @@ export class IQAlarmCard extends HTMLElement {
   }
   static getStubConfig(){return {};}
   static get cardType(){return "custom:iqalarm-card";}
+  static get size(){return "medium";}
   static getConfigForm(){return {schema:[]};}
   getCardSize(){return 4;}
   getGridOptions(){return {columns:6,rows:"auto",min_columns:3};}
@@ -105,9 +110,21 @@ export class IQAlarmCard extends HTMLElement {
   _render() {
     const host=this.shadowRoot?.getElementById("status");if(!host)return;
     if(this._live&&this._data){
-      patchHTML(host,cardMarkup(this._data,this._serverTime+performance.now()/1000-this._receivedAt));
-    }else patchHTML(host,`<div class="content"><p class="message" role="status">${esc(this._message||"Verbinde mit IQAlarm …")}</p></div>`);
+      patchHTML(host,cardMarkup(this._data,this._serverTime+performance.now()/1000-this._receivedAt,this.constructor.size));
+    }else patchHTML(host,`<div class="content ${this.constructor.size}"><p class="message" role="status">${esc(this._message||"Verbinde mit IQAlarm …")}</p></div>`);
   }
+}
+
+export class IQAlarmLargeCard extends IQAlarmCard {
+  static get cardType(){return "custom:iqalarm-card-large";}
+  static get size(){return "large";}
+  getCardSize(){return 5;}
+}
+
+export class IQAlarmSmallCard extends IQAlarmCard {
+  static get cardType(){return "custom:iqalarm-card-small";}
+  static get size(){return "small";}
+  getCardSize(){return 3;}
 }
 
 const floorplanCss=`
@@ -236,7 +253,7 @@ export class IQAlarmFloorplanCard extends IQAlarmCard {
     if(!this._live||!this._data){patchHTML(host,`<p class="message" role="status">${esc(this._message||"Verbinde mit IQAlarm …")}</p>`);return;}
     if(!this._floorplanRenderer){
       if(!this._rendererPromise&&!this._rendererFailed){
-        this._rendererPromise=import("./iqalarm-panel.js?v=2.19.3").then(module=>{
+        this._rendererPromise=import("./iqalarm-panel.js?v=2.20.0").then(module=>{
           this._floorplanRenderer=module;this.shadowRoot.querySelector("style").textContent=LIVE_VIEW_CSS+module.FLOORPLAN_VIEW_CSS+floorplanCss;
           if(this.isConnected)this._render();
         }).catch(()=>{this._rendererFailed=true;if(this.isConnected)this._render();});
@@ -256,11 +273,17 @@ export class IQAlarmFloorplanCard extends IQAlarmCard {
 }
 
 if(!customElements.get("iqalarm-card"))customElements.define("iqalarm-card",IQAlarmCard);
+if(!customElements.get("iqalarm-card-large"))customElements.define("iqalarm-card-large",IQAlarmLargeCard);
+if(!customElements.get("iqalarm-card-small"))customElements.define("iqalarm-card-small",IQAlarmSmallCard);
 if(!customElements.get("iqalarm-floorplan-card-editor"))customElements.define("iqalarm-floorplan-card-editor",IQAlarmFloorplanCardEditor);
 if(!customElements.get("iqalarm-floorplan-card"))customElements.define("iqalarm-floorplan-card",IQAlarmFloorplanCard);
 window.customCards=window.customCards||[];
-if(!window.customCards.some(card=>card.type==="iqalarm-card"))window.customCards.push({
-  type:"iqalarm-card",name:"IQAlarm",description:"Kompakter Live-Status mit IQAlarm-Ring, Bestätigungsgrad und Timern.",preview:true,
+for(const [type,name,description] of [
+  ["iqalarm-card-large","IQAlarm groß","Live-Status mit großem IQAlarm-Ring, Bestätigungsgrad, Timern und Profil."],
+  ["iqalarm-card","IQAlarm mittel","Live-Status mit IQAlarm-Ring, Bestätigungsgrad und Timern."],
+  ["iqalarm-card-small","IQAlarm klein","Kompakter Live-Status mit kleinem IQAlarm-Ring, Bestätigungsgrad und Timern."],
+])if(!window.customCards.some(card=>card.type===type))window.customCards.push({
+  type,name,description,preview:true,
   documentationURL:"https://github.com/marcohildebrandtmail-hub/IQAlarm#iqalarm-dashboard-karte",
 });
 if(!window.customCards.some(card=>card.type==="iqalarm-floorplan-card"))window.customCards.push({

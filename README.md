@@ -235,19 +235,23 @@ Das Logbuch erklärt passende Auslöseketten und abgelehnte räumliche Kombinati
 
 ### IQAlarm-Dashboard-Karte
 
-Die kompakte Karte **IQAlarm** zeigt den vorhandenen Levelring, den
+Die Karte gibt es in drei Größen: **IQAlarm groß**, **IQAlarm mittel** und
+**IQAlarm klein**. Nur die große zeigt zusätzlich das Profil, zum Beispiel
+„Abwesend“. Alle zeigen den vorhandenen Levelring, den
 Bestätigungsgrad beziehungsweise das Überwachungsrisiko und die laufenden
-Start-/Eskalationstimer. Sie enthält keine Bedientasten und ruft keine
+Start-/Eskalationstimer. Sie enthalten keine Bedientasten und rufen keine
 Geräteaktionen auf. Darstellung und Ablaufzeiten verwenden dieselben Funktionen
 und Live-Daten wie das IQAlarm-Panel. Bei Verbindungsverlust wird der alte Status
 ausgeblendet, bis wieder aktuelle Daten vorliegen.
 
-Nach Installation und Neuladen des Browsers steht sie unter **Dashboard bearbeiten
+Nach Installation und Neuladen des Browsers stehen sie unter **Dashboard bearbeiten
 → Karte hinzufügen → IQAlarm** zur Auswahl. Die Integration lädt das Kartenmodul
 automatisch; ein zusätzlicher Ressourceneintrag ist nicht erforderlich. Alternativ:
 
 ```yaml
-type: custom:iqalarm-card
+type: custom:iqalarm-card        # mittel
+# type: custom:iqalarm-card-large # groß
+# type: custom:iqalarm-card-small # klein
 ```
 
 Angemeldete Home-Assistant-Nutzer können die IQAlarm-Dashboard-Karten mit Live-Status und Grundrissen sehen. Die Karten verwenden eine separate Leseschnittstelle für Anzeigedaten. Die IQAlarm-Verwaltung benötigt Administratorrechte.

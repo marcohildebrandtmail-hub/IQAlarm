@@ -36,6 +36,21 @@ for(const width of [150,320])for(const dark of [false,true])test(`compact read-o
   expect(await card.evaluate(c=>{const a=c.getBoundingClientRect(),b=c.shadowRoot.querySelector('svg').getBoundingClientRect();return b.left>=a.left&&b.right<=a.right;})).toBe(true);
   expect(await page.evaluate(()=>window.requests)).toEqual([{type:'iqalarm/dashboard/subscribe'}]);
 });
+test('large, medium and small cards render side by side with their own size',async({page})=>{
+  const cards=await page.evaluate(()=>['iqalarm-card-large','iqalarm-card','iqalarm-card-small'].map(name=>{
+    const card=document.createElement(name);document.getElementById('container').append(card);
+    card.setConfig({type:'custom:'+name});card.hass={connection:window.connection};return name;
+  }));
+  const measure=()=>page.evaluate(names=>names.map(name=>{
+    const card=[...document.querySelectorAll(name)].pop(),root=card.shadowRoot;
+    return {height:card.getBoundingClientRect().height,ring:root.querySelector('svg')?.getBoundingClientRect().width,profile:root.textContent.includes('Abwesend')};
+  }),cards);
+  await expect.poll(async()=>(await measure()).map(card=>card.ring)).toEqual([144,108,68]);
+  const [large,medium,small]=await measure();
+  expect([large.profile,medium.profile,small.profile]).toEqual([true,false,false]);
+  expect(large.height).toBeGreaterThan(medium.height);
+  expect(small.height).toBeLessThanOrEqual(120);
+});
 test('same ring nodes animate countdown using the server clock',async({page})=>{
   await page.evaluate(()=>{
     const d=structuredClone(window.data),now=d.status.server_time+3600;
