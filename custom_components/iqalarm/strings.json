@@ -18,6 +18,11 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "external_monitoring": {
+        "name": "External monitoring"
+      }
+    },
     "sensor": {
       "level": {
         "name": "Alarm level"
@@ -48,6 +53,16 @@
       "simulation": {
         "name": "Presence simulation"
       }
+    }
+  },
+  "issues": {
+    "storage_failed": {
+      "title": "IQAlarm cannot save its data",
+      "description": "Home Assistant could not write the IQAlarm data to disk. Changes and the current alarm state would be lost on a restart. Check free disk space and write access. IQAlarm keeps retrying and this notice disappears once saving works again."
+    },
+    "external_monitoring_failed": {
+      "title": "IQAlarm external monitoring is not connected",
+      "description": "IQAlarm has not reached the external monitoring service for several minutes. New alarms are not passed on and no text messages are sent. Check the internet connection and the service. IQAlarm keeps retrying."
     }
   }
 }

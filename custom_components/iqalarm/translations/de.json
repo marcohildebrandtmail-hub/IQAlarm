@@ -18,6 +18,11 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "external_monitoring": {
+        "name": "Externe Überwachung"
+      }
+    },
     "sensor": {
       "level": {
         "name": "Alarmstufe"
@@ -48,6 +53,16 @@
       "simulation": {
         "name": "Anwesenheitssimulation"
       }
+    }
+  },
+  "issues": {
+    "storage_failed": {
+      "title": "IQAlarm kann seine Daten nicht speichern",
+      "description": "Home Assistant konnte die IQAlarm-Daten nicht schreiben. Änderungen und der aktuelle Alarmzustand gehen bei einem Neustart verloren. Bitte freien Speicherplatz und Schreibrechte prüfen. IQAlarm versucht es weiter, der Hinweis verschwindet nach erfolgreichem Speichern."
+    },
+    "external_monitoring_failed": {
+      "title": "Externe Überwachung von IQAlarm ist nicht verbunden",
+      "description": "IQAlarm erreicht den externen Überwachungsdienst seit mehreren Minuten nicht. Neue Alarme werden nicht weitergegeben und keine SMS verschickt. Bitte Internetverbindung und Dienst prüfen. IQAlarm versucht es weiter."
     }
   }
 }

@@ -18,7 +18,16 @@ from homeassistant.util import dt as dt_util
 from .models import Action, EventLog
 
 _LOGGER = logging.getLogger(__name__)
+# A siren that ignored its first off command must be retried within seconds.
+_OFF_RETRY_SECONDS = (2, 5, 10, 30)
 VARIABLE = re.compile(r"{{\s*(room|sensor|level|reason|chain|mode|profile)\s*}}")
+
+
+def _describe(err: Exception) -> str:
+    """Timeouts and foreign exceptions often carry no usable text of their own."""
+    if isinstance(err, HomeAssistantError) and str(err):
+        return str(err)
+    return f"{type(err).__name__}: {err}" if str(err) else type(err).__name__
 
 
 class ActionDispatcher:
@@ -78,10 +87,10 @@ class ActionDispatcher:
                         owned.get("data", {"entity_id": target}),
                         generation,
                     )
-                except (HomeAssistantError, TimeoutError) as err:
+                except Exception as err:  # Other integrations may raise anything.
                     owned["resume_at"] = time.time() + 30
                     self.runtime.report(
-                        "action_failed", f"Alarm-Ausgang nach Neustart: {target}: {err}"
+                        "action_failed", f"Alarm-Ausgang nach Neustart: {target}: {_describe(err)}"
                     )
                 else:
                     owned.pop("resume_at", None)
@@ -270,8 +279,8 @@ class ActionDispatcher:
                         await self.snapshot(automatic["target"])
                     else:
                         await self._record(automatic["target"], 30)
-                except (HomeAssistantError, TimeoutError, OSError) as err:
-                    self.runtime.report("action_failed", f"Kamera: {err}")
+                except Exception as err:
+                    self.runtime.report("action_failed", f"Kamera: {_describe(err)}")
 
         async def configured_action(action: Action) -> None:
             async with throttle:
@@ -302,10 +311,11 @@ class ActionDispatcher:
                                 )
                     else:
                         await self.execute(action, variables, generation)
-                except (HomeAssistantError, TimeoutError, OSError, ValueError) as err:
-                    _LOGGER.warning("IQAlarm action %s failed: %s", action.id, err)
+                except Exception as err:
+                    _LOGGER.warning("IQAlarm action %s failed: %s", action.id, _describe(err))
                     self.runtime.report(
-                        "action_failed", f"Aktion {action.kind}/{action.target}: {err}"
+                        "action_failed",
+                        f"Aktion {action.kind}/{action.target}: {_describe(err)}",
                     )
 
         priorities = {"siren": 0, "switch": 1, "light": 2, "cover": 3, "notify": 4}
@@ -335,9 +345,11 @@ class ActionDispatcher:
                 try:
                     data["image"] = await self.snapshot(action.camera_entity_id)
                     data["entity_id"] = action.camera_entity_id
-                except (HomeAssistantError, TimeoutError, OSError) as err:
+                except Exception as err:
                     # A broken camera must not suppress the intrusion notification.
-                    self.runtime.report("action_failed", f"Push-Bild fehlgeschlagen: {err}")
+                    self.runtime.report(
+                        "action_failed", f"Push-Bild fehlgeschlagen: {_describe(err)}"
+                    )
             if action.critical:
                 data.update(
                     {
@@ -439,6 +451,7 @@ class ActionDispatcher:
         owned[reason + "_until"] = max(owned.get(reason + "_until", 0), deadline)
         owned["data"] = data
         owned.pop("retry_at", None)
+        owned.pop("off_attempts", None)
         self._normalize_ownership(owned)
 
     def release_simulation(self) -> None:
@@ -482,9 +495,30 @@ class ActionDispatcher:
                     return
                 try:
                     await self._call(owned["kind"], "turn_off", {"entity_id": target})
-                except (HomeAssistantError, TimeoutError) as err:
-                    owned["retry_at"] = time.time() + 30
-                    self.runtime.report("action_failed", f"Abschaltung {target}: {err}")
+                except Exception as err:
+                    # The output is due now. Its original deadline must not delay
+                    # the retries, or a siren outlives the disarming that failed.
+                    now = time.time()
+                    attempts = owned.get("off_attempts", 0)
+                    if self.outputs.get(target) is owned:
+                        owned["alarm_until"] = min(owned.get("alarm_until", 0), now)
+                        owned["simulation_until"] = min(owned.get("simulation_until", 0), now)
+                        self._normalize_ownership(owned)
+                    owned["off_attempts"] = attempts + 1
+                    owned["retry_at"] = (
+                        now + _OFF_RETRY_SECONDS[min(attempts, len(_OFF_RETRY_SECONDS) - 1)]
+                    )
+                    _LOGGER.warning(
+                        "IQAlarm could not turn off %s (attempt %s): %s",
+                        target,
+                        attempts + 1,
+                        _describe(err),
+                    )
+                    if not attempts:  # One incident per output, not one per retry.
+                        self.runtime.report(
+                            "action_failed",
+                            f"Abschaltung {target}: {_describe(err)}; wird wiederholt",
+                        )
                 else:
                     self.outputs.pop(target, None)
                     self.simulation_outputs.discard(target)
@@ -539,8 +573,10 @@ class ActionDispatcher:
                         data,
                         generation,
                     )
-                except (HomeAssistantError, TimeoutError) as err:
-                    self.runtime.report("action_failed", f"Anwesenheitssimulation: {err}")
+                except Exception as err:
+                    self.runtime.report(
+                        "action_failed", f"Anwesenheitssimulation: {_describe(err)}"
+                    )
 
     async def prune_media(self) -> None:
         cutoff = time.time() - self.runtime.config.settings.retention_days * 86400

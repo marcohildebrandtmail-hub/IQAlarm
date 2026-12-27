@@ -25,12 +25,14 @@ from .button_inputs import event_time, press_types
 from .const import CONTACT_ROLES, EVENT_TYPE, SIGNAL_UPDATE, Role
 from .correlation_engine import CorrelationEngine
 from .external_monitor import ExternalMonitor
+from .issues import set_issue
 from .models import Configuration, EventLog
 from .opening_types import is_window_contact
 from .store import IQAlarmStore
 from .windows import WindowTracker, related_window_information
 
 _LOGGER = logging.getLogger(__name__)
+_MAINTENANCE_RETRY_SECONDS = 5
 _PERSISTENCE_FLUSH_WAIT = 2
 _PERSISTENCE_SLOW_WRITE = 10
 _PERSISTENCE_SHUTDOWN_WAIT = 10
@@ -68,6 +70,7 @@ class IQAlarmRuntime:
         self.cancels: list[Callable] = []
         self.stopped = False
         self._timer_running = False
+        self._maintenance_after = 0.0
         self._saved_grade_stamp = ()
         self._saved_activity_stamp = ()
         self._published_activity_stamp = ()
@@ -250,7 +253,7 @@ class IQAlarmRuntime:
             self._action_worker(urgent=True), "IQAlarm confirmed actions"
         )
         await self.flush()
-        await self.persist()
+        await self._flush_persistence()
 
     @callback
     def _state_changed(self, event) -> None:
@@ -358,7 +361,9 @@ class IQAlarmRuntime:
                     self.flush_task = self.hass.async_create_background_task(
                         self.flush(), "IQAlarm timer update"
                     )
-            if self.maintenance_task is None or self.maintenance_task.done():
+            if asyncio.get_running_loop().time() >= self._maintenance_after and (
+                self.maintenance_task is None or self.maintenance_task.done()
+            ):
                 self.maintenance_task = self.hass.async_create_background_task(
                     self._maintenance(), "IQAlarm output maintenance"
                 )
@@ -377,12 +382,14 @@ class IQAlarmRuntime:
                 for v in self.dispatcher.outputs.values()
             ):
                 await self.dispatcher.cleanup()
-                await self.persist()
+                await self._flush_persistence()
             if time.time() >= self._next_prune:
                 self._next_prune = time.time() + 3600
                 await self.dispatcher.prune_media()
-        except (HomeAssistantError, OSError, TimeoutError) as err:
-            _LOGGER.error("IQAlarm timer failed: %s", err)
+        except Exception as err:
+            # The timer runs ten times per second; never turn one fault into a flood.
+            self._maintenance_after = asyncio.get_running_loop().time() + _MAINTENANCE_RETRY_SECONDS
+            _LOGGER.exception("IQAlarm timer failed")
             self.report("runtime_error", f"Timer/Speicherung: {err}")
 
     async def _ha_stop(self, event) -> None:
@@ -484,6 +491,8 @@ class IQAlarmRuntime:
         # A burst of callers must produce one incident, not dozens of empty errors.
         if not self._persistence_failed:
             self._persistence_failed = True
+            if not slow:
+                set_issue(self.hass, "storage_failed", True)
             detail = f"{type(err).__name__}: {err}" if str(err) else type(err).__name__
             reason = (
                 f"Zustand beim Beenden nicht gespeichert ({detail})"
@@ -534,6 +543,7 @@ class IQAlarmRuntime:
                             waiter.set_result(None)
                     if self._persistence_failed:
                         self._persistence_failed = False
+                        set_issue(self.hass, "storage_failed", False)
                         self.report(
                             "persistence_recovered", "Zustand wieder erfolgreich gespeichert"
                         )
@@ -630,6 +640,15 @@ class IQAlarmRuntime:
         await self._flush_persistence()
 
     async def _flush_persistence(self):
+        if (
+            self._persistence_failed
+            and self._persistence_task
+            and not self._persistence_task.done()
+        ):
+            # The writer is already retrying. Record the newer state for its next
+            # attempt; a broken disk must never delay a siren or disarming.
+            self._persistence_requested += 1
+            return
         try:
             async with asyncio.timeout(_PERSISTENCE_FLUSH_WAIT):
                 await self.persist()
@@ -693,7 +712,8 @@ class IQAlarmRuntime:
         try:
             if generation == self.generation:
                 await self.dispatcher.dispatch(event, generation)
-        except (HomeAssistantError, OSError) as err:
+        except Exception as err:
+            _LOGGER.exception("IQAlarm stage actions failed")
             self.report("action_failed", f"Aktionsausführung: {err}")
         finally:
             (queue or self.queue).task_done()
@@ -786,7 +806,7 @@ class IQAlarmRuntime:
                     reactions_enabled=False,
                 )
                 await self.dispatcher.dispatch(event, generation)
-            await self.persist()
+            await self._flush_persistence()
 
     async def update_config(self, data: dict, revision: int) -> None:
         async with self.lock:

@@ -89,8 +89,8 @@ test("unchecking a level trigger persists its removal",async({page})=>{
   await expect(field).toBeChecked();await field.uncheck();
   await page.getByRole("button",{name:"Level speichern",exact:true}).click();
   await expect(field).not.toBeChecked();
-  const saved=await ws(page,"get");
-  expect(Object.values(saved.config.profiles).every(p=>p.stage_targets.contact_motion===baseline)).toBe(true);
+  // The field is already unchecked before the save has reached the server.
+  await expect.poll(async()=>Object.values((await ws(page,"get")).config.profiles).every(p=>p.stage_targets.contact_motion===baseline)).toBe(true);
 });
 
 test("ordinary sensor table updates live without replacing forms",async({page})=>{
