@@ -122,10 +122,12 @@ def panel_type():
     class Entity:
         def __init__(self, runtime, key):
             self.runtime = runtime
+            self._context = None
 
     namespace = {
         "__package__": "iqalarm_core",
         "IQAlarmEntity": Entity,
+        "invalid_request": lambda err: HAError(str(err)),
         "AlarmControlPanelEntity": object,
         "AlarmControlPanelEntityFeature": Features,
         "AlarmControlPanelState": States,
@@ -175,16 +177,16 @@ def test_missing_disabled_and_deleted_custom_targets_never_activate_another_prof
     async def scenario():
         runtime, panel = setup_native(tmp_path)
         del runtime.config.ha_profile_ids["armed_custom_bypass"]
-        with pytest.raises(ValueError, match="festlegen"):
+        with pytest.raises(HAError, match="festlegen"):
             await panel.async_alarm_arm_custom_bypass()
         runtime.config.ha_profile_ids["armed_custom_bypass"] = "workshop"
         runtime.config.profiles["workshop"].reactions_enabled = False
         assert not panel.supported_features & Features.ARM_CUSTOM_BYPASS
-        with pytest.raises(ValueError, match="festlegen"):
+        with pytest.raises(HAError, match="festlegen"):
             await panel.async_alarm_arm_custom_bypass()
         del runtime.config.profiles["workshop"]
         runtime.config.validate()
-        with pytest.raises(ValueError, match="festlegen"):
+        with pytest.raises(HAError, match="festlegen"):
             await panel.async_alarm_arm_custom_bypass()
         assert runtime.engine.profile_id is None
 
@@ -195,15 +197,15 @@ def test_native_controls_keep_profile_change_open_door_and_disarm_guards(tmp_pat
     async def scenario():
         runtime, panel = setup_native(tmp_path)
         runtime.engine.seed("binary_sensor.contact", True)
-        with pytest.raises(ValueError, match="offen"):
+        with pytest.raises(HAError, match="offen"):
             await panel.async_alarm_arm_away()
         runtime.engine.seed("binary_sensor.contact", False)
         await panel.async_alarm_arm_home()
-        with pytest.raises(ValueError, match="entschärfen"):
+        with pytest.raises(HAError, match="entschärfen"):
             await panel.async_alarm_arm_night()
         assert runtime.engine.profile_id == runtime.config.ha_profile_ids["armed_home"]
 
-        async def denied(code):
+        async def denied(code, user_id=None):
             raise HAError("Ungültige PIN")
 
         runtime.validate_code = denied

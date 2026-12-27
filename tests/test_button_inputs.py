@@ -320,7 +320,11 @@ def test_mqtt_catalog_lists_press_actions_only_and_keeps_stable_identity(monkeyp
             area_id="flur",
             identifiers={("mqtt", "test")},
         )
-        registry = NS(async_get=lambda hass: NS(devices={DEVICE: device}))
+        registry = NS(
+            async_get=lambda hass: None,
+            async_entries_for_config_entry=lambda registry, entry_id: [device],
+        )
+        entries = NS(async_entries=lambda domain: [NS(entry_id="broker")])
         fake_module(monkeypatch, "homeassistant.helpers", device_registry=registry)
 
         async def get_triggers(hass, device_id):
@@ -336,7 +340,7 @@ def test_mqtt_catalog_lists_press_actions_only_and_keeps_stable_identity(monkeyp
             async_get_triggers=get_triggers,
         )
         assert await mqtt_button_sources(NS(data={})) == []
-        sources = await mqtt_button_sources(NS(data={"mqtt": object()}))
+        sources = await mqtt_button_sources(NS(data={"mqtt": object()}, config_entries=entries))
         assert len(sources) == 1
         assert sources[0]["entity_id"] == MQTT and sources[0]["device_trigger"] == TRIGGER
         assert sources[0]["source_id"] == f"device:{DEVICE}"

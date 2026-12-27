@@ -42,7 +42,6 @@ def make_engine(opened=True, exit_seconds=0):
     )
     for profile in config.profiles.values():
         profile.entry_seconds = 0
-        profile.exit_seconds = exit_seconds
     config.settings.startup_delay_seconds = exit_seconds
     engine = CorrelationEngine(config)
     for key in engine.sensors:
