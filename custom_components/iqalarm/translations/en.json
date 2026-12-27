@@ -7,20 +7,40 @@
         "description": "Configure rooms, sensors, profiles and actions in the IQAlarm sidebar after setup. Optionally protect disarming with a 4–12 digit PIN.",
         "data": {
           "pin": "Disarm PIN (optional)"
+        },
+        "data_description": {
+          "pin": "Required for disarming. Leave empty to disarm without a PIN."
+        }
+      },
+      "reconfigure": {
+        "title": "Change PIN",
+        "description": "Set a new disarm PIN. Rooms, sensors and entities are kept.",
+        "data": {
+          "current_pin": "Current PIN",
+          "pin": "New PIN (optional)"
+        },
+        "data_description": {
+          "current_pin": "The PIN that currently disarms IQAlarm.",
+          "pin": "4–12 digits. Leave empty to remove the PIN."
         }
       }
     },
     "error": {
-      "invalid_pin": "Use 4–12 digits, or leave empty."
+      "invalid_pin": "Use 4–12 digits, or leave empty.",
+      "wrong_pin": "The current PIN is wrong."
     },
     "abort": {
-      "already_configured": "IQAlarm is already configured."
+      "already_configured": "IQAlarm is already configured.",
+      "reconfigure_successful": "The PIN was changed."
     }
   },
   "entity": {
     "binary_sensor": {
       "external_monitoring": {
         "name": "External monitoring"
+      },
+      "active": {
+        "name": "Active"
       }
     },
     "sensor": {
@@ -63,6 +83,18 @@
     "external_monitoring_failed": {
       "title": "IQAlarm external monitoring is not connected",
       "description": "IQAlarm has not reached the external monitoring service for several minutes. New alarms are not passed on and no text messages are sent. Check the internet connection and the service. IQAlarm keeps retrying."
+    },
+    "storage_invalid": {
+      "title": "IQAlarm configuration is invalid",
+      "description": "IQAlarm did not start because its saved data cannot be read: {reason}\n\nRestore a Home Assistant backup that contains `.storage/iqalarm.configuration`, then reload IQAlarm."
+    }
+  },
+  "exceptions": {
+    "request_refused": {
+      "message": "{reason}"
+    },
+    "not_loaded": {
+      "message": "IQAlarm is not loaded."
     }
   }
 }

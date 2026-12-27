@@ -63,7 +63,7 @@ async def verify_v2(hass, entry, admin_token, user_token, calls):
     assert runtime.engine.confirmed and not runtime.engine.reactions_enabled
     assert len(calls) == before, "Observer executed an action, camera or simulation"
     assert hass.states.get("alarm_control_panel.iqalarm").state == "disarmed"
-    assert hass.states.get("binary_sensor.iqalarm_aktiv").state == "off"
+    assert hass.states.get("binary_sensor.iqalarm_active").state == "off"
     try:
         await runtime.test_level("verified", False, "silent")
     except ValueError:
@@ -133,7 +133,7 @@ async def verify_v2(hass, entry, admin_token, user_token, calls):
     assert runtime.engine.level == 4 and runtime.engine.stage_id == "verified"
     assert any(call[:2] == ("notify", "test_phone") for call in calls[before:])
     assert hass.states.get("alarm_control_panel.iqalarm").state == "triggered"
-    assert hass.states.get("binary_sensor.iqalarm_aktiv").state == "on"
+    assert hass.states.get("binary_sensor.iqalarm_active").state == "on"
     await runtime.set_profile(None, "2468")
     for entity_id in data["sensors"]:
         hass.states.async_set(entity_id, "off")

@@ -411,7 +411,6 @@ class Profile:
     perimeter_seconds: float = 180
     correlation_seconds: float = 60
     entry_seconds: float = 20
-    exit_seconds: float = 0
     perimeter_contact: bool = True
     contact_motion: bool = True
     multi_contact: bool = False
@@ -436,8 +435,7 @@ class Profile:
     def __post_init__(self) -> None:
         for key in ("perimeter_seconds", "correlation_seconds"):
             number(getattr(self, key), 1, 3600, key)
-        for key in ("entry_seconds", "exit_seconds"):
-            number(getattr(self, key), 0, 600, key)
+        number(self.entry_seconds, 0, 600, "entry_seconds")
         for key in (
             "perimeter_contact",
             "contact_motion",
@@ -1370,7 +1368,11 @@ class Configuration:
             rooms={k: construct(Room, v) for k, v in data.get("rooms", {}).items()},
             sensors={k: construct(SensorConfig, v) for k, v in data.get("sensors", {}).items()},
             profiles={
-                k: construct(Profile, v)
+                k: construct(
+                    Profile,
+                    # Unused since the global start delay; still present in older data.
+                    {key: value for key, value in v.items() if key != "exit_seconds"},
+                )
                 for k, v in data.get(
                     "profiles", {k: asdict(v) for k, v in default_profiles().items()}
                 ).items()

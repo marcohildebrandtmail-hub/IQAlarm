@@ -43,10 +43,12 @@ async def mqtt_button_sources(hass):
         return []
     from homeassistant.helpers import device_registry
 
+    registry = device_registry.async_get(hass)
     devices = [
         device
-        for device in device_registry.async_get(hass).devices.values()
-        if any(domain == "mqtt" for domain, _ in device.identifiers)
+        for entry in hass.config_entries.async_entries("mqtt")
+        for device in device_registry.async_entries_for_config_entry(registry, entry.entry_id)
+        if any(identifier[0] == "mqtt" for identifier in device.identifiers)
     ]
     if not devices:
         return []

@@ -1,7 +1,5 @@
 """Dynamically maintained room status entities."""
 
-import time
-
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import callback
@@ -9,7 +7,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import SIGNAL_UPDATE
-from .entity import IQAlarmEntity
+from .entity import IQAlarmEntity, is_german
 
 PARALLEL_UPDATES = 0
 
@@ -102,7 +100,8 @@ class IQAlarmWindowOpening(IQAlarmEntity, BinarySensorEntity):
     @property
     def name(self):
         window = self.runtime.config.windows.get(self.window_id)
-        return f"{window.name if window else self.window_id} Fenster geöffnet"
+        suffix = "Fenster geöffnet" if is_german(self.runtime) else "Window open"
+        return f"{window.name if window else self.window_id} {suffix}"
 
     @property
     def available(self):
@@ -128,7 +127,12 @@ class IQAlarmRoomSensor(IQAlarmEntity, BinarySensorEntity):
         self._set_name(room_name)
 
     def _set_name(self, name: str) -> None:
-        suffix = {"room": "Raumstatus", "perimeter": "Vorfeld", "suspicion": "Verdacht"}[self.kind]
+        german = is_german(self.runtime)
+        suffix = {
+            "room": "Raumstatus" if german else "Room status",
+            "perimeter": "Vorfeld" if german else "Perimeter",
+            "suspicion": "Verdacht" if german else "Suspicion",
+        }[self.kind]
         self._attr_name = f"{name} {suffix}"
 
     @property
@@ -144,18 +148,18 @@ class IQAlarmRoomSensor(IQAlarmEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        status = self.runtime.engine.room_status(self.room_id, time.time())
+        status = self.runtime.engine.room_status(self.room_id, self.runtime.now())
         if self.kind == "room":
             return status["suspicion"] or status["confirmed"] or bool(status["quarantined"])
         return status[self.kind]
 
     @property
     def extra_state_attributes(self) -> dict:
-        return self.runtime.engine.room_status(self.room_id, time.time())
+        return self.runtime.engine.room_status(self.room_id, self.runtime.now())
 
 
 class IQAlarmActiveSensor(IQAlarmEntity, BinarySensorEntity):
-    _attr_name = "Aktiv"
+    _attr_translation_key = "active"
     _attr_icon = "mdi:shield-check"
 
     def __init__(self, runtime):

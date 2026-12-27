@@ -4,6 +4,7 @@ import asyncio
 import logging
 import secrets
 import time
+from types import SimpleNamespace
 from uuid import uuid4
 
 from .issues import set_issue
@@ -211,7 +212,8 @@ class ExternalMonitor:
                     # A corrected clock may exceed the original duration. The service
                     # rejects that, which would block every later cancellation.
                     body["remaining_seconds"] = min(
-                        max(0, item["deadline"] - time.time()), item.get("duration_seconds", 86400)
+                        max(0, item["deadline"] - self.runtime.now()),
+                        item.get("duration_seconds", 86400),
                     )
                     if "duration_seconds" in item:
                         body["duration_seconds"] = item["duration_seconds"]
@@ -254,3 +256,31 @@ class ExternalMonitor:
             ):
                 self.next_attempt = min(self.next_attempt, time.time() + 5)
             self.runtime.publish()
+
+
+async def sign_off(hass, config, state) -> None:
+    """Deliver open cancellations and disable monitoring when IQAlarm is removed."""
+    if not isinstance(state, dict) or not state.get("registered"):
+        return
+
+    async def nothing():
+        """The stored data is deleted right after this."""
+
+    monitor = ExternalMonitor(
+        SimpleNamespace(
+            hass=hass,
+            config=SimpleNamespace(
+                external_monitoring={**config.external_monitoring, "enabled": False}
+            ),
+            engine=SimpleNamespace(alarm_state=None, reactions_enabled=False),
+            stopped=True,
+            now=time.time,
+            persist=nothing,
+            publish=lambda: None,
+        )
+    )
+    monitor.restore(state)
+    monitor.reconcile()
+    if monitor.state["queue"] or monitor.state["enabled"]:
+        async with asyncio.timeout(10):
+            await monitor.run()

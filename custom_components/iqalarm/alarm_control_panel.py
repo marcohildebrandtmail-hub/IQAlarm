@@ -7,7 +7,7 @@ from homeassistant.components.alarm_control_panel import (
     CodeFormat,
 )
 
-from .entity import IQAlarmEntity
+from .entity import IQAlarmEntity, invalid_request
 from .ha_profiles import HA_CUSTOM_MODE
 
 PARALLEL_UPDATES = 1
@@ -23,7 +23,10 @@ class IQAlarmPanel(IQAlarmEntity, AlarmControlPanelEntity):
 
     def __init__(self, runtime) -> None:
         super().__init__(runtime, "alarm")
-        self._attr_code_format = CodeFormat.NUMBER if runtime.entry.data.get("pin_hash") else None
+
+    @property
+    def code_format(self) -> CodeFormat | None:
+        return CodeFormat.NUMBER if self.runtime.entry.data.get("pin_hash") else None
 
     @property
     def supported_features(self) -> AlarmControlPanelEntityFeature:
@@ -87,20 +90,29 @@ class IQAlarmPanel(IQAlarmEntity, AlarmControlPanelEntity):
             "trigger_chain": [e.entity_id for e in engine.breach_chain] if is_active else [],
         }
 
+    def _user_id(self) -> str | None:
+        return self._context.user_id if self._context else None
+
+    async def _arm(self, mode: str, code: str | None) -> None:
+        try:
+            await self.runtime.arm_ha_mode(mode, code)
+        except ValueError as err:
+            raise invalid_request(err) from err
+
     async def async_alarm_disarm(self, code=None) -> None:
-        await self.runtime.set_profile(None, code)
+        await self.runtime.set_profile(None, code, user_id=self._user_id())
 
     async def async_alarm_arm_away(self, code=None) -> None:
-        await self.runtime.arm_ha_mode("armed_away", code)
+        await self._arm("armed_away", code)
 
     async def async_alarm_arm_home(self, code=None) -> None:
-        await self.runtime.arm_ha_mode("armed_home", code)
+        await self._arm("armed_home", code)
 
     async def async_alarm_arm_night(self, code=None) -> None:
-        await self.runtime.arm_ha_mode("armed_night", code)
+        await self._arm("armed_night", code)
 
     async def async_alarm_arm_vacation(self, code=None) -> None:
-        await self.runtime.arm_ha_mode("armed_vacation", code)
+        await self._arm("armed_vacation", code)
 
     async def async_alarm_arm_custom_bypass(self, code=None) -> None:
-        await self.runtime.arm_ha_mode(HA_CUSTOM_MODE, code)
+        await self._arm(HA_CUSTOM_MODE, code)

@@ -292,7 +292,7 @@ Unter **Profile & System** hat jedes Profil ein eigenes, frei wählbares Symbol.
 
 ### Einfache HA-Anbindung
 
-`binary_sensor.iqalarm_aktiv` meldet ausschließlich **an / aus** für erlaubte Alarmreaktionen. Profilname und Alarmstufe sind eigene Sensorinformationen. Im nativen HA-Alarmdialog aktiviert **Zuhause → Besuch**, **Nacht → Nacht**, **Abwesend → Abwesend** und **Urlaub → Urlaub**. Unter **Profile & System → Home Assistant → „Benutzerdefiniert“ aktiviert** wird ein zusätzliches Profil für die native HA-Taste ausgewählt. Ohne Auswahl gibt es dafür keinen automatischen Ersatz. Die Zuordnungen bleiben beim Umbenennen, Sortieren und nach Neustarts über Profilkennungen erhalten. Bereits vorhandene Profile werden bei der Einführung dieser Zuordnung beibehalten; ein vorhandenes Profil „Besuch“ wird dem HA-Modus „Zuhause“ zugeordnet. Entfernte Profile verlieren ihre HA-Verknüpfung. Ein bestätigter Alarm meldet weiterhin `triggered`, Ein-/Ausgangsverzögerungen `pending` / `arming`. Beobachtung bleibt für die HA-Alarmkarte `disarmed`, auch wenn die Live-Bewertung hoch ist. Profilwechsel verlangen weiterhin vorheriges Entschärfen und eine eingerichtete PIN gilt auch im nativen Dialog.
+`binary_sensor.iqalarm_aktiv` (bei einer neuen Einrichtung mit englischer Systemsprache `binary_sensor.iqalarm_active`) meldet ausschließlich **an / aus** für erlaubte Alarmreaktionen. Profilname und Alarmstufe sind eigene Sensorinformationen. Im nativen HA-Alarmdialog aktiviert **Zuhause → Besuch**, **Nacht → Nacht**, **Abwesend → Abwesend** und **Urlaub → Urlaub**. Unter **Profile & System → Home Assistant → „Benutzerdefiniert“ aktiviert** wird ein zusätzliches Profil für die native HA-Taste ausgewählt. Ohne Auswahl gibt es dafür keinen automatischen Ersatz. Die Zuordnungen bleiben beim Umbenennen, Sortieren und nach Neustarts über Profilkennungen erhalten. Bereits vorhandene Profile werden bei der Einführung dieser Zuordnung beibehalten; ein vorhandenes Profil „Besuch“ wird dem HA-Modus „Zuhause“ zugeordnet. Entfernte Profile verlieren ihre HA-Verknüpfung. Ein bestätigter Alarm meldet weiterhin `triggered`, Ein-/Ausgangsverzögerungen `pending` / `arming`. Beobachtung bleibt für die HA-Alarmkarte `disarmed`, auch wenn die Live-Bewertung hoch ist. Profilwechsel verlangen weiterhin vorheriges Entschärfen und eine eingerichtete PIN gilt auch im nativen Dialog.
 
 Die Migration übernimmt vorhandene Profile, Auswahl, Regeln, Aktionen, PIN und Quarantäne. Frühere HA-Basismodi werden einmalig in explizite Profilregeln übersetzt und anschließend nicht mehr ausgewertet.
 
@@ -312,7 +312,7 @@ Ein zusammengeführtes Fenster zählt als **eine physische Alarmquelle**. Seine 
 
 ## Installation und Einrichtung
 
-Unterstützt: **Home Assistant ab 2025.12.0**, geprüft mit 2025.12.5 und 2026.10.2.
+Unterstützt: **Home Assistant ab 2025.12.0**, geprüft mit 2025.12.5, 2026.10.2 und 2026.12.3.
 
 1. In HACS unter **Benutzerdefinierte Repositorys** die URL `https://github.com/marcohildebrandtmail-hub/IQAlarm` als Typ **Integration** hinzufügen und IQAlarm herunterladen. Alternativ `custom_components/iqalarm` vollständig nach `/config/custom_components/iqalarm` kopieren.
 2. Home Assistant neu starten.
@@ -349,7 +349,11 @@ Dateien liegen außerhalb des öffentlichen `/local`-Bereichs und werden standar
 - Aktionsfehler erscheinen im Logbuch. Ein fehlerhafter Kameraabruf unterdrückt die Textbenachrichtigung nicht. Langsame Push-/Kameradienste blockieren die Sireneneskalation nicht.
 - Ein Trockenlauf verändert keine Alarmstufe und schaltet keine Geräte. Nur der ausdrücklich aktivierte reale Test führt Aktionen aus.
 
-PINs werden ausschließlich gesalzen und gehasht gespeichert. Wiederholt falsche Versuche werden begrenzt. Konfiguration, Quarantäne, aktive Timer, Auslösekette und bis zu 500 Ereignisse liegen im privaten HA-Store `.storage/iqalarm.configuration`; das Panel zeigt die letzten 50 Ereignisse.
+PINs werden ausschließlich gesalzen und gehasht gespeichert. Nach fünf falschen Versuchen innerhalb einer Minute ist die Eingabe für diesen HA-Benutzer kurz gesperrt; andere Benutzer können weiterhin entschärfen. Die Konfiguration liegt im privaten HA-Store `.storage/iqalarm.configuration`. Quarantäne, aktive Timer, Auslösekette und bis zu 500 Ereignisse liegen in `.storage/iqalarm.state`; das Panel zeigt die letzten 50 Ereignisse. Bei scharfer Anlage wird jede Änderung sofort gespeichert, bei reiner Live-Beobachtung gesammelt nach höchstens 30 Sekunden.
+
+**PIN ändern oder entfernen:** Unter **Einstellungen → Geräte & Dienste → IQAlarm → ⋮ → Neu konfigurieren** die bisherige und die neue PIN eingeben. Ein leeres neues Feld entfernt die PIN. Räume, Sensoren, Profile und Entitäten bleiben erhalten.
+
+**IQAlarm entfernen:** Vorher ein HA-Backup anlegen, falls die Konfiguration später noch gebraucht wird. Beim Löschen der Integration unter **Geräte & Dienste** werden Konfiguration, Zustand, Grundrisse, Kameradateien und Zugangsdaten der externen Überwachung gelöscht. Danach IQAlarm in HACS entfernen und Home Assistant neu starten.
 
 Nach einem Neustart wird der gewählte Modus einschließlich Quarantäne und bestätigtem Alarm wiederhergestellt. Pushs, Skripte und Sprachmeldungen werden nicht erneut abgespielt. Während des Herunterfahrens werden von IQAlarm übernommene Ausgänge ausgeschaltet. Bei weiterhin gültigem bestätigtem Alarm werden ausschließlich eigene Sirenen, Lichter und Schalter bis zum ursprünglichen Ablaufzeitpunkt wieder eingeschaltet; fehlgeschlagene Wiederaufnahmen werden begrenzt erneut versucht. Ein während des Neustarts abgelaufener bestätigter Eingangstimer eskaliert nach dem Laden.
 
@@ -360,7 +364,7 @@ Nach einem Neustart wird der gewählte Modus einschließlich Quarantäne und bes
 | Schnittstelle | Funktion |
 | --- | --- |
 | `alarm_control_panel.iqalarm` | Generisches Scharf/Unscharf und tatsächlicher Alarm |
-| `binary_sensor.iqalarm_aktiv` | Reaktionen an / aus |
+| `binary_sensor.iqalarm_aktiv` / `binary_sensor.iqalarm_active` | Reaktionen an / aus |
 | Diagnose-Sensoren | Alarmstufe samt Bezeichnung, aktuelles Profil, Anzahl isolierter Sensoren, letztes Ereignis |
 | Binary-Sensoren je Raum | Raumproblem, Vorfeld aktiv, Verdacht aktiv |
 | Simulationsschalter | Anwesenheitssimulation aktivieren/deaktivieren |
@@ -387,7 +391,7 @@ Die Engine-Tests verwenden kontrollierte Zeit und keine laufende HA-Instanz. Der
 
 ```powershell
 $repo = (Get-Location).Path
-docker run --rm --entrypoint python --mount "type=bind,source=$repo,target=/work" -w /work ghcr.io/home-assistant/home-assistant:2026.10.2 scripts/verify_ha.py
+docker run --rm --entrypoint python --mount "type=bind,source=$repo,target=/work" -w /work ghcr.io/home-assistant/home-assistant:2026.12.3 scripts/verify_ha.py
 ```
 
 Browserprüfungen verwenden ebenfalls diesen echten HA-Server. Die dabei angelegten Entitäten und Dienste sind ausschließlich Testdaten im wegwerfbaren Container:
@@ -395,7 +399,7 @@ Browserprüfungen verwenden ebenfalls diesen echten HA-Server. Die dabei angeleg
 ```powershell
 npm ci
 npx playwright install chromium
-docker run --rm -d --name iqalarm-browser --entrypoint python -p 127.0.0.1:18123:18123 --mount "type=bind,source=$repo,target=/work" -w /work ghcr.io/home-assistant/home-assistant:2026.10.2 scripts/verify_ha.py --serve
+docker run --rm -d --name iqalarm-browser --entrypoint python -p 127.0.0.1:18123:18123 --mount "type=bind,source=$repo,target=/work" -w /work ghcr.io/home-assistant/home-assistant:2026.12.3 scripts/verify_ha.py --serve
 python scripts/wait_for_ha.py
 npm test
 docker stop iqalarm-browser

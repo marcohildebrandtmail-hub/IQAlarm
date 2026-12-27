@@ -7,7 +7,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import SIGNAL_UPDATE
-from .entity import IQAlarmEntity
+from .entity import IQAlarmEntity, is_german
 from .models import WINDOW_STATES
 
 PARALLEL_UPDATES = 0
@@ -55,7 +55,8 @@ class IQAlarmWindowSensor(IQAlarmEntity, SensorEntity):
     @property
     def name(self):
         window = self.runtime.config.windows.get(self.window_id)
-        return f"{window.name if window else self.window_id} Fensterstellung"
+        suffix = "Fensterstellung" if is_german(self.runtime) else "Window position"
+        return f"{window.name if window else self.window_id} {suffix}"
 
     @property
     def available(self):

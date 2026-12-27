@@ -24,7 +24,6 @@ def activity_engine(config, initial=False):
     )
     for profile in config.profiles.values():
         profile.entry_seconds = 0
-        profile.exit_seconds = 0
     config.settings.block_unavailable_on_arm = False
     engine = CorrelationEngine(config)
     for key in engine.sensors:
@@ -195,6 +194,7 @@ def test_runtime_publishes_pulse_expiry_even_when_level_does_not_change(
             await runtime.hass.drain()
         assert runtime.engine.raw[DOOR] is False
         assert len(runtime.hass.published) > before
+        await runtime._flush_persistence()  # Disarmed observation is saved collectively.
         assert DOOR not in runtime.store.state["activity_until"]
 
     asyncio.run(scenario())
