@@ -6,6 +6,7 @@ import logging
 import math
 import sqlite3
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 if __package__:
@@ -33,12 +34,18 @@ class SMSWorker:
                 WHERE EXISTS (SELECT 1 FROM sms_jobs j WHERE j.system_id=escalations.system_id
                 AND j.alarm_id=escalations.alarm_id AND j.state='uncertain')""")
 
+    @contextmanager
     def connect(self):
+        """Commit or roll back like sqlite3 itself, and also close the file."""
         db = sqlite3.connect(self.database, timeout=15)
-        db.row_factory = sqlite3.Row
-        db.execute("PRAGMA foreign_keys=ON")
-        db.execute("PRAGMA synchronous=FULL")
-        return db
+        try:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("PRAGMA synchronous=FULL")
+            with db:
+                yield db
+        finally:
+            db.close()
 
     def tick(self, config):
         active_from = config.get("active_from")

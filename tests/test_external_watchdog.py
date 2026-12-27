@@ -134,7 +134,10 @@ def test_client_retries_collision_and_delivers_cancel_after_lost_ack():
 
     async def check():
         runtime = NS(
-            config=NS(external_monitoring={"enabled": True}), stopped=False, publish=lambda: None
+            config=NS(external_monitoring={"enabled": True}),
+            stopped=False,
+            now=lambda: 1000,
+            publish=lambda: None,
         )
 
         async def persist():
@@ -260,6 +263,7 @@ def test_client_transmits_ui_label_and_original_duration_without_restarting_time
                 },
             ),
             stopped=True,
+            now=lambda: 190,
             publish=lambda: None,
         )
 
