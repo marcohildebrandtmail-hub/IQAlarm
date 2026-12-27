@@ -19,6 +19,7 @@ from homeassistant.helpers.http import KEY_HASS
 from homeassistant.helpers.service import async_register_admin_service
 
 from .compat import vol
+from .config_backup import IQAlarmBackupView
 from .const import DOMAIN, PLATFORMS, VERSION
 from .entity import invalid_request
 from .external_monitor import sign_off
@@ -145,6 +146,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass.http.register_view(IQAlarmMediaView())
             hass.http.register_view(IQAlarmFloorPlanView())
             hass.http.register_view(IQAlarmFloorPlanUploadView())
+            hass.http.register_view(IQAlarmBackupView())
             register(hass)
             data["api_registered"] = True
         if DOMAIN in hass.data.get(frontend.DATA_PANELS, {}):

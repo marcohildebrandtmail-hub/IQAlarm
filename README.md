@@ -353,7 +353,9 @@ PINs werden ausschließlich gesalzen und gehasht gespeichert. Nach fünf falsche
 
 **PIN ändern oder entfernen:** Unter **Einstellungen → Geräte & Dienste → IQAlarm → ⋮ → Neu konfigurieren** die bisherige und die neue PIN eingeben. Ein leeres neues Feld entfernt die PIN. Räume, Sensoren, Profile und Entitäten bleiben erhalten.
 
-**IQAlarm entfernen:** Vorher ein HA-Backup anlegen, falls die Konfiguration später noch gebraucht wird. Beim Löschen der Integration unter **Geräte & Dienste** werden Konfiguration, Zustand, Grundrisse, Kameradateien und Zugangsdaten der externen Überwachung gelöscht. Danach IQAlarm in HACS entfernen und Home Assistant neu starten.
+**Sicherung:** Unter **Profile & System → Sicherung** lässt sich die gesamte Konfiguration samt Grundrissen als ZIP-Datei herunterladen und bei unscharfer Anlage wieder einspielen, auch nach einer Neuinstallation. PIN, Zugangsdaten der externen Überwachung, Ereignisse und Kameradateien sind nicht enthalten.
+
+**IQAlarm entfernen:** Vorher unter **Profile & System → Sicherung** eine Sicherung herunterladen, falls die Konfiguration später noch gebraucht wird. Beim Löschen der Integration unter **Geräte & Dienste** werden Konfiguration, Zustand, Grundrisse, Kameradateien und Zugangsdaten der externen Überwachung gelöscht. Danach IQAlarm in HACS entfernen und Home Assistant neu starten.
 
 Nach einem Neustart wird der gewählte Modus einschließlich Quarantäne und bestätigtem Alarm wiederhergestellt. Pushs, Skripte und Sprachmeldungen werden nicht erneut abgespielt. Während des Herunterfahrens werden von IQAlarm übernommene Ausgänge ausgeschaltet. Bei weiterhin gültigem bestätigtem Alarm werden ausschließlich eigene Sirenen, Lichter und Schalter bis zum ursprünglichen Ablaufzeitpunkt wieder eingeschaltet; fehlgeschlagene Wiederaufnahmen werden begrenzt erneut versucht. Ein während des Neustarts abgelaufener bestätigter Eingangstimer eskaliert nach dem Laden.
 

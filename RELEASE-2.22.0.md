@@ -12,6 +12,7 @@
 
 ## Neu
 
+- **Sicherung:** Unter **Profile & System → Sicherung** lässt sich die gesamte Konfiguration samt Grundrissen als ZIP-Datei herunterladen und wieder einspielen, auch nach einer Neuinstallation. PIN, Ereignisse und Kameradateien sind nicht enthalten.
 - **PIN ändern:** Unter **Einstellungen → Geräte & Dienste → IQAlarm → ⋮ → Neu konfigurieren** lässt sich die PIN ändern oder entfernen, ohne IQAlarm neu einzurichten.
 - **Verständliche Meldungen:** Abgelehnte Bedienungen, zum Beispiel Scharfschalten bei offener Tür, zeigen in Home Assistant den Grund ohne technischen Fehlereintrag.
 - **Weniger Schreibzugriffe:** Zustand und Konfiguration liegen in getrennten Dateien. Bei reiner Live-Beobachtung wird höchstens alle 30 Sekunden gespeichert, bei scharfer Anlage weiterhin sofort.
@@ -20,5 +21,5 @@
 
 - Die gespeicherten Daten werden beim ersten Start automatisch aufgeteilt. Bestehende Entitäten und Konfigurationen bleiben unverändert.
 - **Rückkehr zu 2.21 oder älter:** Die Konfiguration bleibt erhalten, die Anlage startet dann aber unscharf und ohne Ereignisverlauf.
-- **Löschen der Integration** entfernt jetzt auch alle gespeicherten Daten, Grundrisse und Kameradateien. Vorher ein Backup anlegen.
+- **Löschen der Integration** entfernt jetzt auch alle gespeicherten Daten, Grundrisse und Kameradateien. Vorher eine Sicherung herunterladen.
 - Der externe Überwachungsdienst schließt jetzt seine Datenbankverbindungen zuverlässig. Dafür `external_monitor/server.py` und `external_monitor/sms_worker.py` auf dessen Server aktualisieren und den Dienst neu starten.
