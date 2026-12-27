@@ -249,6 +249,7 @@ async def verify(hass, target) -> str:
         flush=True,
     )
     await verify_actions(hass, runtime, calls, capture)
+    await verify_storage_failure(hass, runtime)
 
     admin = await hass.auth.async_create_user("IQAlarm admin", group_ids=[GROUP_ID_ADMIN])
     user = await hass.auth.async_create_user("IQAlarm user", group_ids=[GROUP_ID_USER])
@@ -469,6 +470,43 @@ async def verify(hass, target) -> str:
     )
     print("HA INTEGRATION VERIFICATION PASSED", flush=True)
     return admin_token
+
+
+async def verify_storage_failure(hass, runtime) -> None:
+    """A disk that rejects writes must not look like a successful save."""
+    from homeassistant.helpers import issue_registry
+
+    path = Path(hass.config.path(".storage", "iqalarm.configuration"))
+    backup = path.with_name("iqalarm.configuration.verify")
+
+    def block():
+        path.rename(backup)
+        path.mkdir()
+
+    def unblock():
+        path.rmdir()
+        backup.rename(path)
+
+    await runtime.persist()
+    revision = runtime.config.revision
+    await hass.async_add_executor_job(block)
+    try:
+        try:
+            await runtime.update_config(runtime.config.to_dict(), revision)
+        except HomeAssistantError as err:
+            assert "Speichern fehlgeschlagen" in str(err)
+        else:
+            raise AssertionError("Failed write was reported as saved")
+        assert runtime.config.revision == revision
+        await runtime._flush_persistence()
+        assert issue_registry.async_get(hass).async_get_issue("iqalarm", "storage_failed")
+    finally:
+        await hass.async_add_executor_job(unblock)
+    async with asyncio.timeout(20):
+        while runtime._persistence_failed:  # noqa: ASYNC110
+            await asyncio.sleep(0.1)
+    assert not issue_registry.async_get(hass).async_get_issue("iqalarm", "storage_failed")
+    print("PASS failed disk writes are rejected, reported and retried", flush=True)
 
 
 async def verify_profiles(hass, entry, admin_token, user_token, calls) -> None:

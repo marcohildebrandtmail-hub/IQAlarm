@@ -6,6 +6,20 @@ from pathlib import Path
 
 import pytest
 
+# Repair issues are the only Home Assistant import inside the independent engine code.
+issue_calls = []
+issue_registry = types.ModuleType("homeassistant.helpers.issue_registry")
+issue_registry.IssueSeverity = types.SimpleNamespace(ERROR="error")
+issue_registry.async_create_issue = lambda hass, domain, key, **kwargs: issue_calls.append(
+    (key, True)
+)
+issue_registry.async_delete_issue = lambda hass, domain, key: issue_calls.append((key, False))
+helpers = types.ModuleType("homeassistant.helpers")
+helpers.issue_registry = issue_registry
+sys.modules.setdefault("homeassistant", types.ModuleType("homeassistant"))
+sys.modules.setdefault("homeassistant.helpers", helpers)
+sys.modules.setdefault("homeassistant.helpers.issue_registry", issue_registry)
+
 package = types.ModuleType("iqalarm_core")
 package.__path__ = [str(Path(__file__).resolve().parents[1] / "custom_components" / "iqalarm")]
 sys.modules["iqalarm_core"] = package
@@ -13,6 +27,12 @@ sys.modules["iqalarm_core"] = package
 from iqalarm_core.correlation_engine import CorrelationEngine  # noqa: E402
 from iqalarm_core.models import AlarmStage, Configuration, Room, SensorConfig  # noqa: E402
 from iqalarm_core.models import Settings as ScenarioSettings  # noqa: E402
+
+
+@pytest.fixture
+def issues():
+    issue_calls.clear()
+    return issue_calls
 
 
 @pytest.fixture

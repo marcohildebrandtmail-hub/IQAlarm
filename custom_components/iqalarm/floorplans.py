@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
+from homeassistant.exceptions import HomeAssistantError
 
 from .const import DOMAIN
 from .floorplan_image import MAX_UPLOAD, prepare_image, write_image
@@ -96,5 +97,5 @@ async def upload_image(view, request, instance, plan_id=None):
                 await instance.hass.async_add_executor_job((directory / filename).unlink, True)
                 raise
         return view.json({**instance.snapshot(), "uploaded_plan_id": plan_id})
-    except (ValueError, OSError) as err:
+    except (ValueError, OSError, HomeAssistantError) as err:
         return view.json({"message": str(err)}, status_code=400)

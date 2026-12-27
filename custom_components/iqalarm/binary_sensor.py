@@ -3,6 +3,7 @@
 import time
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -58,6 +59,37 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
 
     entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_UPDATE, add_windows))
     add_windows()
+
+    monitoring_added = False
+
+    @callback
+    def add_monitoring():
+        nonlocal monitoring_added
+        if not monitoring_added and runtime.config.external_monitoring.get("enabled"):
+            monitoring_added = True
+            async_add_entities([IQAlarmExternalMonitoring(runtime)])
+
+    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_UPDATE, add_monitoring))
+    add_monitoring()
+
+
+class IQAlarmExternalMonitoring(IQAlarmEntity, BinarySensorEntity):
+    """Connection to the external watchdog; exists once monitoring is enabled."""
+
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "external_monitoring"
+
+    def __init__(self, runtime):
+        super().__init__(runtime, "external_monitoring")
+
+    @property
+    def available(self) -> bool:
+        return bool(self.runtime.config.external_monitoring.get("enabled"))
+
+    @property
+    def is_on(self) -> bool:
+        return self.runtime.external.state["status"] == "active"
 
 
 class IQAlarmWindowOpening(IQAlarmEntity, BinarySensorEntity):

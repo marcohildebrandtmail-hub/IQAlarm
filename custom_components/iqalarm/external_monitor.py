@@ -1,9 +1,20 @@
 """Durable, authenticated remote monitoring with no networking while disabled."""
 
 import asyncio
+import logging
 import secrets
 import time
 from uuid import uuid4
+
+from .issues import set_issue
+
+_LOGGER = logging.getLogger(__name__)
+_COMMIT_WAIT = 2
+_ISSUE_AFTER_SECONDS = 180
+
+
+class CredentialsRejected(OSError):
+    """The service no longer knows this system, for example after losing its database."""
 
 
 class ExternalMonitor:
@@ -23,6 +34,8 @@ class ExternalMonitor:
         self.desired_enabled = None
         self.desired_label = None
         self.desired_phones = None
+        self.failing_since = None
+        self.issue_active = False
 
     def restore(self, state):
         if isinstance(state, dict) and len(state.get("id", "")) == 32 and state.get("secret"):
@@ -73,6 +86,7 @@ class ExternalMonitor:
         wanted = enabled or bool(self.state["queue"]) or self.state["enabled"]
         if not wanted:
             self.state["status"] = "disabled"
+            self._clear_failure()
             return
         if (
             not self.runtime.stopped
@@ -108,14 +122,63 @@ class ExternalMonitor:
             result = await response.json()
             if response.status == 409 and path == "/v1/systems":
                 return None
+            if response.status == 401 and path != "/v1/systems":
+                raise CredentialsRejected("Überwachungsdienst kennt diese Anlage nicht mehr")
             if response.status not in (200, 201):
                 raise OSError("Überwachungsdienst hat die Meldung nicht bestätigt")
             return result
 
+    async def _commit(self):
+        """Save first where possible; a broken disk must not suppress the alarm message."""
+        try:
+            async with asyncio.timeout(_COMMIT_WAIT):
+                await self.runtime.persist()
+        except Exception as err:
+            _LOGGER.warning("IQAlarm monitoring state not saved yet: %s", type(err).__name__)
+
+    def _register_again(self):
+        self.state["registered"] = False
+        observed = self.state["observed"]
+        engine = self.runtime.engine
+        alarm = engine.alarm_state if engine.reactions_enabled else None
+        if (
+            alarm
+            and alarm["id"] == observed
+            and not any(item["id"] == observed for item in self.state["queue"])
+        ):
+            # The service lost the running alarm together with the registration.
+            self.state["observed"] = None
+
+    def _failed(self, err):
+        now = time.monotonic()
+        if self.failing_since is None:
+            self.failing_since = now
+            _LOGGER.warning("IQAlarm external monitoring is not reachable: %s", type(err).__name__)
+        changed = self.state["status"] != "pending"
+        self.state["status"] = "pending"
+        self.next_attempt = time.time() + 5
+        if not self.issue_active and now - self.failing_since >= _ISSUE_AFTER_SECONDS:
+            self.issue_active = True
+            set_issue(self.runtime.hass, "external_monitoring_failed", True)
+        if changed:
+            self.runtime.publish()
+
+    def _recovered(self):
+        if self.failing_since is not None:
+            _LOGGER.info("IQAlarm external monitoring is connected again")
+        self._clear_failure()
+        self.runtime.publish()
+
+    def _clear_failure(self):
+        self.failing_since = None
+        if self.issue_active:
+            self.issue_active = False
+            set_issue(self.runtime.hass, "external_monitoring_failed", False)
+
     async def run(self):
         try:
             # Commit identity and outbox before transmitting anything.
-            await self.runtime.persist()
+            await self._commit()
             if not self.state["registered"]:
                 for _ in range(8):
                     result = await self.request(
@@ -128,7 +191,7 @@ class ExternalMonitor:
                         break
                     self.state["id"] = uuid4().hex
                     self.state["secret"] = secrets.token_urlsafe(32)
-                    await self.runtime.persist()
+                    await self._commit()
                 else:
                     raise OSError("Keine freie System-ID erhalten")
             base = "/v1/systems/" + self.state["id"]
@@ -145,7 +208,11 @@ class ExternalMonitor:
                 item = self.state["queue"][0]
                 body = {"operation": item["operation"]}
                 if item["operation"] == "start":
-                    body["remaining_seconds"] = max(0, item["deadline"] - time.time())
+                    # A corrected clock may exceed the original duration. The service
+                    # rejects that, which would block every later cancellation.
+                    body["remaining_seconds"] = min(
+                        max(0, item["deadline"] - time.time()), item.get("duration_seconds", 86400)
+                    )
                     if "duration_seconds" in item:
                         body["duration_seconds"] = item["duration_seconds"]
                 result = await self.request("POST", base + "/alarms/" + item["id"], body)
@@ -153,7 +220,7 @@ class ExternalMonitor:
                     raise OSError("Alarm-ID wurde nicht bestätigt")
                 if item in self.state["queue"]:
                     self.state["queue"].remove(item)
-                await self.runtime.persist()
+                await self._commit()
             if not enabled and self.state["enabled"]:
                 await self.request("PUT", base + "/enabled", {"enabled": False, **metadata})
                 self.state["enabled"] = False
@@ -169,13 +236,16 @@ class ExternalMonitor:
                 )
                 else 0
             )
-            await self.runtime.persist()
+            self._recovered()
+            await self._commit()
         except asyncio.CancelledError:
             raise
-        except Exception:
+        except CredentialsRejected as err:
+            self._register_again()
+            self._failed(err)
+        except Exception as err:
             # Keep credentials and unacknowledged events private and durable.
-            self.state["status"] = "pending"
-            self.next_attempt = time.time() + 5
+            self._failed(err)
         finally:
             if (
                 self.runtime.config.external_monitoring.get("enabled", False)

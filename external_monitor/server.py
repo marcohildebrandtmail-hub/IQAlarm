@@ -10,6 +10,7 @@ import sqlite3
 import ssl
 import threading
 import time
+from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -248,6 +249,54 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = do_PUT = handle_request
 
 
+class MonitorServer(ThreadingHTTPServer):
+    """Negotiate TLS per worker: a silent client must never block accept()."""
+
+    daemon_threads = True
+    max_connections = 64
+    max_per_address = 8
+
+    def __init__(self, address, handler, context):
+        self.context = context
+        self.connections = Counter()
+        self.connections_lock = threading.Lock()
+        super().__init__(address, handler)
+
+    def process_request(self, request, client_address):
+        with self.connections_lock:
+            full = (
+                self.connections.total() >= self.max_connections
+                or self.connections[client_address[0]] >= self.max_per_address
+            )
+            if not full:
+                self.connections[client_address[0]] += 1
+        if full:
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._release(client_address)
+            raise
+
+    def _release(self, client_address):
+        with self.connections_lock:
+            self.connections[client_address[0]] -= 1
+            self.connections += Counter()  # Drop addresses without open connections.
+
+    def process_request_thread(self, request, client_address):
+        try:
+            request.settimeout(10)
+            try:
+                request = self.context.wrap_socket(request, server_side=True)
+            except OSError:  # Includes TLS errors and the handshake timeout.
+                self.shutdown_request(request)
+                return
+            super().process_request_thread(request, client_address)
+        finally:
+            self._release(client_address)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--db", default="/var/lib/iqalarm-monitor/monitor.sqlite3")
@@ -258,12 +307,11 @@ def main():
     Path(args.db).parent.mkdir(parents=True, exist_ok=True)
     monitor = Monitor(args.db)
     monitor.expire()  # Catch up before accepting requests after a restart.
-    server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
-    server.monitor = monitor
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(args.cert, args.key)
-    server.socket = context.wrap_socket(server.socket, server_side=True)
+    server = MonitorServer(("0.0.0.0", args.port), Handler, context)
+    server.monitor = monitor
 
     def timers():
         while True:
