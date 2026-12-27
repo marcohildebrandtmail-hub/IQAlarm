@@ -4,7 +4,7 @@ from enum import IntEnum, StrEnum
 
 DOMAIN = "iqalarm"
 NAME = "IQAlarm"
-VERSION = "2.21.0"
+VERSION = "2.22.0"
 STORAGE_VERSION = 1
 EVENT_TYPE = "iqalarm_event"
 SIGNAL_UPDATE = "iqalarm_update"
@@ -58,12 +58,6 @@ class Level(IntEnum):
     BREACH = 3
 
 
-LEVEL_STATES = {
-    0: "level_0_secure",
-    1: "level_1_perimeter",
-    2: "level_2_suspicion",
-    3: "level_3_confirmed_breach",
-}
 CONTACT_ROLES = frozenset((Role.ENTRY, Role.LOCK, Role.GLASS))
 INTERIOR_ROLES = frozenset((Role.MOTION, Role.MMWAVE))
 PERIMETER_ROLES = frozenset((Role.PERIMETER_CAMERA, Role.PERIMETER_SENSOR))

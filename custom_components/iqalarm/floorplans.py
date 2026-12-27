@@ -7,6 +7,7 @@ from uuid import uuid4
 from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.http import KEY_HASS
 
 from .const import DOMAIN
 from .floorplan_image import MAX_UPLOAD, prepare_image, write_image
@@ -18,7 +19,7 @@ class IQAlarmFloorPlanView(HomeAssistantView):
     requires_auth = True
 
     def instance(self, request, plan_id):
-        instance = request.app["hass"].data.get(DOMAIN, {}).get("runtime")
+        instance = request.app[KEY_HASS].data.get(DOMAIN, {}).get("runtime")
         if instance is None or plan_id not in instance.config.floorplans:
             raise web.HTTPNotFound()
         return instance
@@ -53,7 +54,7 @@ class IQAlarmFloorPlanUploadView(HomeAssistantView):
     async def post(self, request):
         if not request["hass_user"].is_admin:
             raise web.HTTPForbidden()
-        instance = request.app["hass"].data.get(DOMAIN, {}).get("runtime")
+        instance = request.app[KEY_HASS].data.get(DOMAIN, {}).get("runtime")
         if instance is None:
             raise web.HTTPNotFound()
         return await upload_image(self, request, instance)

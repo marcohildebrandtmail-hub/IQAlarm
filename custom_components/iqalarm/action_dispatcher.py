@@ -129,6 +129,7 @@ class ActionDispatcher:
         data: dict,
         generation: int | None = None,
         expected_stage: str | None = None,
+        wait: float = 30,
     ) -> bool:
         if generation is not None and generation != self.runtime.generation:
             return False
@@ -136,7 +137,7 @@ class ActionDispatcher:
             return False
         if not self.hass.services.has_service(domain, service):
             raise HomeAssistantError(f"Dienst {domain}.{service} ist nicht verfügbar")
-        async with asyncio.timeout(30):
+        async with asyncio.timeout(wait):
             await self.hass.services.async_call(domain, service, data, blocking=True)
         return True
 
@@ -153,15 +154,21 @@ class ActionDispatcher:
 
     async def _record(self, camera: str, duration: int) -> None:
         name = f"{int(time.time())}_{secrets.token_hex(10)}.mp4"
+        duration = min(duration, 120)
+        # Users who may see the camera may also see its recording.
+        await self.hass.async_add_executor_job(
+            (self.media_dir / (name + ".json")).write_text, json.dumps({"camera_entity_id": camera})
+        )
         await self._call(
             "camera",
             "record",
             {
                 "entity_id": camera,
                 "filename": str(self.media_dir / name),
-                "duration": min(duration, 120),
+                "duration": duration,
                 "lookback": 5,
             },
+            wait=duration + 30,  # The service returns only after recording.
         )
 
     async def dispatch(
@@ -525,6 +532,25 @@ class ActionDispatcher:
 
         await asyncio.gather(*(stop_output(target) for target in list(self.outputs)))
 
+    async def cleanup_at_shutdown(self, wait: float) -> None:
+        """A hanging device must not hold up Home Assistant; it stays owned for a retry."""
+        try:
+            async with asyncio.timeout(wait):
+                await self.cleanup(force=True)
+        except TimeoutError:
+            now = time.time()
+            for target, owned in self.outputs.items():
+                owned["alarm_until"] = min(owned.get("alarm_until", now), now)
+                owned["simulation_until"] = min(owned.get("simulation_until", 0), now)
+                self._normalize_ownership(owned)
+                _LOGGER.warning("IQAlarm could not turn off %s while stopping", target)
+
+    def shift_deadlines(self, seconds: float) -> None:
+        for owned in self.outputs.values():
+            for key in ("until", "alarm_until", "simulation_until", "retry_at", "resume_at"):
+                if owned.get(key):
+                    owned[key] = max(1.0, owned[key] + seconds)
+
     async def simulate(self, local_hour: int) -> None:
         config = self.runtime.config.settings
         enabled = (
@@ -532,7 +558,7 @@ class ActionDispatcher:
             and self.runtime.engine.profile.simulation_enabled
             and self.runtime.engine.reactions_enabled
             and not self.runtime.engine.confirmed
-            and config.simulation_enabled
+            and self.runtime.simulation_enabled
             and config.simulation_start <= local_hour < config.simulation_end
         )
         if not enabled:

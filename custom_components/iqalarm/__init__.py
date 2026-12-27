@@ -3,7 +3,7 @@
 import json
 import logging
 import re
-import time
+import shutil
 from functools import partial
 from pathlib import Path
 
@@ -13,14 +13,19 @@ from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.http import KEY_HASS
 from homeassistant.helpers.service import async_register_admin_service
 
 from .compat import vol
 from .const import DOMAIN, PLATFORMS, VERSION
+from .entity import invalid_request
+from .external_monitor import sign_off
 from .floorplans import IQAlarmFloorPlanUploadView, IQAlarmFloorPlanView
+from .issues import set_issue
 from .runtime import IQAlarmRuntime
+from .store import IQAlarmStore
 from .websocket_api import register, runtime
 
 _LOGGER = logging.getLogger(__name__)
@@ -37,7 +42,7 @@ class IQAlarmMediaView(HomeAssistantView):
     async def get(self, request: web.Request, filename: str) -> web.StreamResponse:
         if not re.fullmatch(r"\d+_[a-f0-9]{20}\.(jpg|mp4)", filename):
             raise web.HTTPNotFound()
-        hass = request.app["hass"]
+        hass = request.app[KEY_HASS]
         instance = hass.data.get(DOMAIN, {}).get("runtime")
         if instance is None:
             raise web.HTTPNotFound()
@@ -67,6 +72,45 @@ class IQAlarmMediaView(HomeAssistantView):
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.data.setdefault(DOMAIN, {})
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        "arm_profile",
+        partial(_arm_profile, hass),
+        schema=vol.Schema({vol.Required("profile_id"): str}),
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        "set_mode",
+        partial(_set_mode, hass),
+        schema=vol.Schema(
+            {
+                vol.Required("mode"): str,
+                vol.Optional("code"): str,
+            }
+        ),
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        "clear_quarantine",
+        partial(_clear_quarantine, hass),
+        schema=vol.Schema({vol.Optional("entity_id"): cv.entity_id}),
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        "trigger_test_level",
+        partial(_test_level, hass),
+        schema=vol.Schema(
+            {
+                vol.Required("level"): str,
+                vol.Optional("dry_run", default=True): bool,
+                vol.Optional("profile_id"): str,
+            }
+        ),
+    )
     return True
 
 
@@ -76,11 +120,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data = instance
     try:
         await instance.start()
-    except (OSError, ValueError, KeyError, HomeAssistantError) as err:
+    except (OSError, HomeAssistantError) as err:
         await instance.stop(save=False)
         raise ConfigEntryNotReady(f"IQAlarm-Speicher konnte nicht geladen werden: {err}") from err
+    except Exception as err:
+        # Invalid saved data does not heal by retrying; tell the user what to do.
+        await instance.stop(save=False)
+        reason = str(err) or type(err).__name__
+        set_issue(hass, "storage_invalid", True, reason=reason)
+        _LOGGER.exception("IQAlarm could not start with its saved data")
+        raise ConfigEntryError(f"IQAlarm-Daten sind ungültig: {reason}") from err
+    set_issue(hass, "storage_invalid", False)
     data["runtime"] = instance
-    panel_registered = False
+    panel_registered = platforms_loaded = False
     try:
         if not data.get("api_registered"):
             await hass.http.async_register_static_paths(
@@ -95,47 +147,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass.http.register_view(IQAlarmFloorPlanUploadView())
             register(hass)
             data["api_registered"] = True
-        if not data.get("services_registered"):
-            async_register_admin_service(
-                hass,
-                DOMAIN,
-                "arm_profile",
-                partial(_arm_profile, hass),
-                schema=vol.Schema({vol.Required("profile_id"): str}),
-            )
-            async_register_admin_service(
-                hass,
-                DOMAIN,
-                "set_mode",
-                partial(_set_mode, hass),
-                schema=vol.Schema(
-                    {
-                        vol.Required("mode"): str,
-                        vol.Optional("code"): str,
-                    }
-                ),
-            )
-            async_register_admin_service(
-                hass,
-                DOMAIN,
-                "clear_quarantine",
-                partial(_clear_quarantine, hass),
-                schema=vol.Schema({vol.Optional("entity_id"): cv.entity_id}),
-            )
-            async_register_admin_service(
-                hass,
-                DOMAIN,
-                "trigger_test_level",
-                partial(_test_level, hass),
-                schema=vol.Schema(
-                    {
-                        vol.Required("level"): str,
-                        vol.Optional("dry_run", default=True): bool,
-                        vol.Optional("profile_id"): str,
-                    }
-                ),
-            )
-            data["services_registered"] = True
         if DOMAIN in hass.data.get(frontend.DATA_PANELS, {}):
             raise HomeAssistantError("Der Seitenpanel-Pfad /iqalarm ist bereits belegt")
         await panel_custom.async_register_panel(
@@ -150,10 +161,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         panel_registered = True
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        platforms_loaded = True
         card_url = f"/iqalarm_static/iqalarm-card.js?v={VERSION}"
         frontend.add_extra_js_url(hass, card_url)
         data["card_module_url"] = card_url
     except Exception:
+        if platforms_loaded:
+            await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
         if panel_registered:
             frontend.async_remove_panel(hass, DOMAIN)
         await instance.stop()
@@ -175,30 +189,52 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Sign off from the external watchdog and delete everything IQAlarm stored."""
+    store = IQAlarmStore(hass)
+    try:
+        await store.async_load()
+        await sign_off(hass, store.config, store.state.get("external_monitor"))
+    except Exception:
+        _LOGGER.warning("IQAlarm could not sign off from external monitoring", exc_info=True)
+    await store.async_remove()
+    for folder in (".iqalarm_media", ".iqalarm_floorplans"):
+        await hass.async_add_executor_job(
+            partial(shutil.rmtree, hass.config.path(folder), ignore_errors=True)
+        )
+    for issue in ("storage_failed", "storage_invalid", "external_monitoring_failed"):
+        set_issue(hass, issue, False)
+
+
 async def _set_mode(hass: HomeAssistant, call: ServiceCall) -> None:
     try:
         if call.data["mode"] == "active":
             await runtime(hass).activate()
         else:
-            await runtime(hass).set_mode(call.data["mode"], call.data.get("code"))
+            await runtime(hass).set_mode(
+                call.data["mode"], call.data.get("code"), call.context.user_id
+            )
     except ValueError as err:
-        raise ServiceValidationError(str(err)) from err
+        raise invalid_request(err) from err
 
 
 async def _arm_profile(hass: HomeAssistant, call: ServiceCall) -> None:
     try:
         await runtime(hass).set_profile(call.data["profile_id"])
     except ValueError as err:
-        raise ServiceValidationError(str(err)) from err
+        raise invalid_request(err) from err
 
 
 async def _clear_quarantine(hass: HomeAssistant, call: ServiceCall) -> None:
     instance = runtime(hass)
-    instance.engine.clear_quarantine(call.data.get("entity_id"), time.time())
+    instance.engine.clear_quarantine(call.data.get("entity_id"), instance.now())
     await instance.flush()
 
 
 async def _test_level(hass: HomeAssistant, call: ServiceCall) -> None:
-    await runtime(hass).test_level(
-        call.data["level"], call.data["dry_run"], call.data.get("profile_id")
-    )
+    try:
+        await runtime(hass).test_level(
+            call.data["level"], call.data["dry_run"], call.data.get("profile_id")
+        )
+    except ValueError as err:
+        raise invalid_request(err) from err

@@ -35,7 +35,9 @@ from .windows import capture_position, inspect_window
 def runtime(hass):
     instance = hass.data.get(DOMAIN, {}).get("runtime")
     if instance is None or instance.stopped:
-        raise HomeAssistantError("IQAlarm ist nicht geladen")
+        raise HomeAssistantError(
+            "IQAlarm ist nicht geladen", translation_domain=DOMAIN, translation_key="not_loaded"
+        )
     return instance
 
 
@@ -404,7 +406,7 @@ async def ws_mode(hass, connection, msg) -> None:
         if msg["mode"] == "active":
             await instance.activate()
         else:
-            await instance.set_mode(msg["mode"], msg.get("code"))
+            await instance.set_mode(msg["mode"], msg.get("code"), connection.user.id)
         connection.send_result(msg["id"], instance.snapshot())
     except (ValueError, HomeAssistantError) as err:
         connection.send_error(msg["id"], "mode_failed", str(err))
@@ -424,7 +426,10 @@ async def ws_profile(hass, connection, msg) -> None:
     try:
         instance = runtime(hass)
         await instance.set_profile(
-            msg["profile_id"], msg.get("code"), switch_active=msg["switch_active"]
+            msg["profile_id"],
+            msg.get("code"),
+            switch_active=msg["switch_active"],
+            user_id=connection.user.id,
         )
         connection.send_result(msg["id"], instance.snapshot())
     except (ValueError, HomeAssistantError) as err:
@@ -438,7 +443,7 @@ async def ws_profile(hass, connection, msg) -> None:
 @websocket_api.async_response
 async def ws_quarantine(hass, connection, msg) -> None:
     instance = runtime(hass)
-    instance.engine.clear_quarantine(msg.get("entity_id"), __import__("time").time())
+    instance.engine.clear_quarantine(msg.get("entity_id"), instance.now())
     await instance.flush()
     connection.send_result(msg["id"], instance.snapshot())
 

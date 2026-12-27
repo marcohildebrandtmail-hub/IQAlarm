@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util
 
 from .action_dispatcher import ActionDispatcher
 from .button_inputs import event_time, press_types
+from .clock import AlarmClock
 from .const import CONTACT_ROLES, EVENT_TYPE, SIGNAL_UPDATE, Role
 from .correlation_engine import CorrelationEngine
 from .external_monitor import ExternalMonitor
@@ -33,6 +34,20 @@ from .windows import WindowTracker, related_window_information
 
 _LOGGER = logging.getLogger(__name__)
 _MAINTENANCE_RETRY_SECONDS = 5
+_DEVICE_SHUTDOWN_WAIT = 5
+_COLLECT_SECONDS = 30
+# While disarmed, these only describe what a sensor currently shows.
+_OBSERVATION_EVENTS = {
+    "confirmation_changed",
+    "correlation_rejected",
+    "grade_reached",
+    "level_changed",
+    "level_expired",
+    "rule_confirmation",
+    "sensor_available",
+    "sensor_unavailable",
+    "signal",
+}
 _PERSISTENCE_FLUSH_WAIT = 2
 _PERSISTENCE_SLOW_WRITE = 10
 _PERSISTENCE_SHUTDOWN_WAIT = 10
@@ -48,6 +63,8 @@ class IQAlarmRuntime:
         self.engine = CorrelationEngine(Configuration())
         self.external = ExternalMonitor(self)
         self.dispatcher = ActionDispatcher(hass, self)
+        self.clock = AlarmClock(lambda: time.time(), self._clock_jumped)
+        self.simulation_override: bool | None = None
         self.generation = 0
         self.queue: asyncio.Queue[tuple[EventLog, int]] = asyncio.Queue(maxsize=200)
         self.urgent_queue: asyncio.Queue[tuple[EventLog, int]] = asyncio.Queue(maxsize=200)
@@ -71,12 +88,13 @@ class IQAlarmRuntime:
         self.stopped = False
         self._timer_running = False
         self._maintenance_after = 0.0
+        self._collected_save: float | None = None
         self._saved_grade_stamp = ()
         self._saved_activity_stamp = ()
         self._published_activity_stamp = ()
         self._next_simulation = 0.0
         self._next_prune = 0.0
-        self._failed_pins: list[float] = []
+        self._failed_pins: dict[str | None, list[float]] = {}
         self.windows: dict[str, WindowTracker] = {}
         self._press_seen: dict[str, float] = {}
         self._button_cancels: list[Callable] = []
@@ -145,7 +163,7 @@ class IQAlarmRuntime:
             sensor = self.engine.sensors[window.sensor_id]
             if record and record.device_id and sensor.source_id.startswith("window:"):
                 sensor.source_id = f"device:{record.device_id}"
-        self._update_windows(time.time(), seed=True)
+        self._update_windows(self.now(), seed=True)
         self._identify_windows()
         self._update_robots(seed=True)
 
@@ -174,7 +192,7 @@ class IQAlarmRuntime:
             state = self.hass.states.get(key)
             if state is not None:
                 readings[key] = {"state": state.state, "attributes": state.attributes}
-        return engine.update_robots(readings, time.time(), seed=seed)
+        return engine.update_robots(readings, self.now(), seed=seed)
 
     def _window_states(self, window) -> dict[str, str]:
         return {
@@ -235,8 +253,14 @@ class IQAlarmRuntime:
                 sensor.source_id = f"device:{record.device_id}"
         self.engine.sensors = self.config.all_sensors()
         self.seed()
+        override = self.store.state.get("simulation_override")
+        self.simulation_override = override if isinstance(override, bool) else None
+        offset = self.store.state.get("clock_offset", 0)
+        if self.store.state.get("profile_id") and type(offset) in (int, float):
+            # Saved deadlines of an armed system belong to the corrected alarm time.
+            self.clock.reset(offset if math.isfinite(offset) and offset > 0 else 0.0)
         if self.store.state:
-            self.engine.restore(self.store.state, time.time())
+            self.engine.restore(self.store.state, self.now())
         self.external.restore(self.store.state.get("external_monitor", {}))
         self.external.reconcile()
         await self.dispatcher.initialize()
@@ -276,8 +300,8 @@ class IQAlarmRuntime:
             if sensor.device_trigger:
                 return  # This source is exclusively fed by the device action callback.
             if sensor.activation_mode == "press":
-                now = time.time()
-                self.engine.feed(entity_id, self.active_state(sensor, state), now)
+                now, alarm_now = time.time(), self.now()
+                self.engine.feed(entity_id, self.active_state(sensor, state), alarm_now)
                 stamp = event_time(state)
                 previous = self._press_seen.get(entity_id, now)
                 self._press_seen[entity_id] = max(previous, stamp or previous)
@@ -288,7 +312,7 @@ class IQAlarmRuntime:
                     and state.attributes.get("event_type")
                     in press_types(state.attributes.get("event_types"))
                 ):
-                    self.engine.feed_press(entity_id, now)
+                    self.engine.feed_press(entity_id, alarm_now)
                 self.hass.async_create_task(self.flush(), "IQAlarm button update")
                 return
             record = er.async_get(self.hass).async_get(entity_id)
@@ -296,9 +320,9 @@ class IQAlarmRuntime:
                 self.engine.window_contacts.add(entity_id)
             else:
                 self.engine.window_contacts.discard(entity_id)
-            self.engine.feed(entity_id, self.active_state(sensor, state), time.time())
+            self.engine.feed(entity_id, self.active_state(sensor, state), self.now())
         if grouped:
-            self._update_windows(time.time())
+            self._update_windows(self.now())
         self.hass.async_create_task(self.flush(), "IQAlarm sensor update")
 
     async def _attach_button_triggers(self):
@@ -314,7 +338,7 @@ class IQAlarmRuntime:
 
             async def pressed(variables, context=None, *, source=sensor.entity_id):
                 if not self.stopped:
-                    self.engine.feed_press(source, time.time())
+                    self.engine.feed_press(source, self.now())
                     await self.flush()
 
             try:
@@ -335,7 +359,7 @@ class IQAlarmRuntime:
                 )
                 self._button_cancels.append(remove)
             except (HomeAssistantError, ValueError, KeyError, vol.Invalid) as error:
-                self.engine.feed(sensor.entity_id, None, time.time())
+                self.engine.feed(sensor.entity_id, None, self.now())
                 self.report(
                     "runtime_error",
                     f"Tastenauslöser nicht verfügbar: {sensor.name or sensor.entity_id}: {error}",
@@ -346,8 +370,8 @@ class IQAlarmRuntime:
             return
         self._timer_running = True
         try:
-            windows_changed = self._update_windows(time.time())
-            activity_changed = self.engine.tick(time.time())
+            windows_changed = self._update_windows(self.now())
+            activity_changed = self.engine.tick(self.now())
             self.external.reconcile()
             if (
                 self.engine._outbox
@@ -361,6 +385,14 @@ class IQAlarmRuntime:
                     self.flush_task = self.hass.async_create_background_task(
                         self.flush(), "IQAlarm timer update"
                     )
+            if (
+                self._collected_save is not None
+                and asyncio.get_running_loop().time() >= self._collected_save
+            ):
+                self._collected_save = None
+                self.hass.async_create_background_task(
+                    self._flush_persistence(), "IQAlarm collected state storage"
+                )
             if asyncio.get_running_loop().time() >= self._maintenance_after and (
                 self.maintenance_task is None or self.maintenance_task.done()
             ):
@@ -430,13 +462,16 @@ class IQAlarmRuntime:
         for task in self.cleanup_tasks:
             task.cancel()
         await asyncio.gather(*self.cleanup_tasks, return_exceptions=True)
+        # Save before talking to devices: HA may be killed while one of them hangs.
+        await self._persist_at_shutdown(save)
+        saved_outputs = deepcopy(self.dispatcher.outputs)
         # Turn off owned outputs at shutdown; arming/full-alarm state is retained.
         resume = (
             deepcopy(self.dispatcher.outputs)
             if self.engine.confirmed and self.engine.reactions_enabled
             else {}
         )
-        await self.dispatcher.cleanup(force=True)
+        await self.dispatcher.cleanup_at_shutdown(_DEVICE_SHUTDOWN_WAIT)
         if resume:
             self.dispatcher.outputs = {
                 target: owned
@@ -445,6 +480,10 @@ class IQAlarmRuntime:
                 and owned["kind"] in {"siren", "light", "switch"}
             }
         self.dispatcher.release_media_path()
+        changed = saved_outputs != self.dispatcher.outputs
+        await self._persist_at_shutdown(save and changed, final=True)
+
+    async def _persist_at_shutdown(self, save: bool, *, final: bool = False) -> None:
         try:
             if save:
                 async with asyncio.timeout(_PERSISTENCE_SHUTDOWN_WAIT):
@@ -452,9 +491,45 @@ class IQAlarmRuntime:
         except (HomeAssistantError, OSError, TimeoutError) as err:
             self._report_persistence_failure(err)
         finally:
-            if self._persistence_task:
+            if final and self._persistence_task:
                 self._persistence_task.cancel()
                 await asyncio.gather(self._persistence_task, return_exceptions=True)
+
+    def now(self) -> float:
+        """Time base for everything the alarm engine decides."""
+        return self.clock.now()
+
+    @callback
+    def _clock_jumped(self, seconds: float) -> None:
+        _LOGGER.warning("System clock was set back by %.0f s; alarm timers continue", seconds)
+        self.dispatcher.shift_deadlines(-seconds)
+        self._next_simulation = min(self._next_simulation, time.time() + 180)
+        self._next_prune = min(self._next_prune, time.time() + 3600)
+
+    def _state_to_save(self, engine) -> dict:
+        return {
+            **deepcopy(engine.persistent_state()),
+            "external_monitor": deepcopy(self.external.state),
+            "simulation_override": self.simulation_override,
+            "clock_offset": self.clock.offset,
+        }
+
+    @property
+    def simulation_enabled(self) -> bool:
+        """The switch wins over the profile default until it is set again."""
+        if self.simulation_override is not None:
+            return self.simulation_override
+        return self.config.settings.simulation_enabled
+
+    async def set_simulation(self, enabled: bool) -> None:
+        # Deliberately no configuration change: that would discard the evidence
+        # the armed engine has collected so far.
+        self.simulation_override = enabled
+        self.publish()
+        await self._flush_persistence()
+        if not enabled:
+            self.dispatcher.release_simulation()
+            await self.dispatcher.cleanup()
 
     def _grade_stamp(self):
         return tuple(
@@ -515,10 +590,7 @@ class IQAlarmRuntime:
                         write = asyncio.create_task(
                             self.store.async_save(
                                 config=self.config,
-                                state={
-                                    **deepcopy(self.engine.persistent_state()),
-                                    "external_monitor": deepcopy(self.external.state),
-                                },
+                                state=self._state_to_save(self.engine),
                                 outputs=deepcopy(self.dispatcher.outputs),
                             ),
                             name="IQAlarm atomic state write",
@@ -582,7 +654,7 @@ class IQAlarmRuntime:
                 self._grade_stamp() != self._saved_grade_stamp
                 or self._activity_stamp() != self._saved_activity_stamp
             ):
-                await self._flush_persistence()
+                await self._save_soon(events)
             return
         for event in events:
             self.hass.bus.async_fire(EVENT_TYPE, event.to_dict())
@@ -637,9 +709,22 @@ class IQAlarmRuntime:
             self.cleanup_tasks.add(cleanup)
             cleanup.add_done_callback(self.cleanup_tasks.discard)
         self.publish()
-        await self._flush_persistence()
+        await self._save_soon(events)
+
+    async def _save_soon(self, events) -> None:
+        """Save armed changes at once and collect mere live observation."""
+        if self.engine.reactions_enabled or any(
+            event.kind not in _OBSERVATION_EVENTS for event in events
+        ):
+            await self._flush_persistence()
+            return
+        self._saved_grade_stamp = self._grade_stamp()
+        self._saved_activity_stamp = self._activity_stamp()
+        if self._collected_save is None:
+            self._collected_save = asyncio.get_running_loop().time() + _COLLECT_SECONDS
 
     async def _flush_persistence(self):
+        self._collected_save = None
         if (
             self._persistence_failed
             and self._persistence_task
@@ -718,32 +803,45 @@ class IQAlarmRuntime:
         finally:
             (queue or self.queue).task_done()
 
-    async def validate_code(self, code: str | None) -> None:
+    async def validate_code(self, code: str | None, user_id: str | None = None) -> None:
         async with self.pin_lock:
-            await self._validate_code(code)
+            await self._validate_code(code, user_id)
 
-    async def _validate_code(self, code: str | None) -> None:
+    async def _validate_code(self, code: str | None, user_id: str | None = None) -> None:
         saved = self.entry.data.get("pin_hash")
         if not saved:
             return
-        now = time.time()
-        self._failed_pins = [t for t in self._failed_pins if now - t < 60]
-        if len(self._failed_pins) >= 5:
+        if not code:
+            raise HomeAssistantError("Gültige PIN erforderlich")  # Nothing was guessed.
+        # Limit guessing per user. One account or automation must not be able to
+        # lock everybody else out of disarming.
+        now = time.monotonic()
+        self._failed_pins = {
+            user: recent
+            for user, times in self._failed_pins.items()
+            if (recent := [t for t in times if now - t < 60])
+        }
+        failed = self._failed_pins.setdefault(user_id, [])
+        if len(failed) >= 5:
             raise HomeAssistantError("Zu viele falsche PINs; eine Minute warten")
-        if code is None or len(code) > 100:
-            self._failed_pins.append(now)
+        # Counted before hashing, so parallel requests cannot exceed the limit.
+        failed.append(now)
+        if len(code) > 100:
             raise HomeAssistantError("Gültige PIN erforderlich")
         salt = self.entry.data["pin_salt"]
         digest = await self.hass.async_add_executor_job(
             hashlib.pbkdf2_hmac, "sha256", code.encode(), bytes.fromhex(salt), 260000
         )
         if not hmac.compare_digest(digest.hex(), saved):
-            self._failed_pins.append(now)
             raise HomeAssistantError("Ungültige PIN")
-        self._failed_pins.clear()
+        self._failed_pins.pop(user_id, None)
 
-    async def set_mode(self, mode: str, code: str | None = None) -> None:
-        await self.set_profile(None if mode in ("disarmed", "inactive") else mode, code)
+    async def set_mode(
+        self, mode: str, code: str | None = None, user_id: str | None = None
+    ) -> None:
+        await self.set_profile(
+            None if mode in ("disarmed", "inactive") else mode, code, user_id=user_id
+        )
 
     async def activate(self) -> None:
         """HA's generic on command selects the last usable IQAlarm profile."""
@@ -766,10 +864,15 @@ class IQAlarmRuntime:
         await self.set_profile(key, code)
 
     async def set_profile(
-        self, profile_id: str | None, code: str | None = None, *, switch_active: bool = False
+        self,
+        profile_id: str | None,
+        code: str | None = None,
+        *,
+        switch_active: bool = False,
+        user_id: str | None = None,
     ) -> None:
         if profile_id is None:
-            await self.validate_code(code)
+            await self.validate_code(code, user_id)
         async with self.lock:
             was_active = self.engine.reactions_enabled
             previous_profile_id = self.engine.profile_id
@@ -780,9 +883,9 @@ class IQAlarmRuntime:
                 and profile_id is not None
                 and profile_id != previous_profile_id
             ):
-                await self.validate_code(code)
+                await self.validate_code(code, user_id)
             self._identify_windows()
-            self.engine.set_profile(profile_id, time.time(), switch_active=switch_active)
+            self.engine.set_profile(profile_id, self.now(), switch_active=switch_active)
             changed = previous != (self.engine.mode, self.engine.profile_id)
             if changed:
                 self.generation += 1
@@ -864,14 +967,11 @@ class IQAlarmRuntime:
             )
         self._update_robots(seed=True, engine=replacement)
         self._identify_windows(replacement)
-        replacement._log(time.time(), "configuration_changed", "Konfiguration gespeichert")
+        replacement._log(self.now(), "configuration_changed", "Konfiguration gespeichert")
         async with self.storage_lock:
             await self.store.async_save(
                 config=candidate,
-                state={
-                    **deepcopy(replacement.persistent_state()),
-                    "external_monitor": deepcopy(self.external.state),
-                },
+                state=self._state_to_save(replacement),
                 outputs=deepcopy(self.dispatcher.outputs),
             )
         self.engine = replacement
@@ -944,7 +1044,7 @@ class IQAlarmRuntime:
         details = self._window_details()
         return {
             "available": True,
-            "status": self.engine.snapshot(time.time()),
+            "status": self.engine.snapshot(self.now()),
             "external_monitor": self.external.public(),
             "config": self.config.to_dict(),
             "pin_required": bool(self.entry.data.get("pin_hash")),

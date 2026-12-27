@@ -69,7 +69,6 @@ LOCK_KEYWORDS = (
     "bolzen",
     "sperre",
     "motorschloss",
-    "lock",
     "deadbolt",
 )
 
@@ -124,7 +123,6 @@ ENTRY_DELAY_KEYWORDS = (
     "eingang",
     "nebentuer",
     "garagentor",
-    "tor",
 )
 
 EXCLUDED_DC = frozenset(
@@ -161,6 +159,18 @@ def normalize_text(text: str) -> str:
     s = text.lower().replace("_", " ").replace("-", " ")
     s = s.replace("ß", "ss").replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
     return s
+
+
+# Short words are common endings: Motor, Monitor, Clock and Block are no entries.
+GATE = re.compile(
+    r"\b(?:(?:garten|hof|roll|schiebe|eingangs|einfahrts?|sektional|haupt|scheunen)?tore?"
+    r"|tor(?:kontakt|sensor|antrieb))\b"
+)
+LOCK = re.compile(r"\b(?:smart ?|door ?|dead)?locks?\b")
+
+
+def has_lock_name(normalized: str) -> bool:
+    return bool(LOCK.search(normalized)) or any(k in normalized for k in LOCK_KEYWORDS)
 
 
 PLATFORM_LABELS: dict[str, str] = {
@@ -224,8 +234,6 @@ def build_room_matcher(
             "eingangsbereich",
             "flur ug",
         ],
-        "sophies bad": ["sophies bad", "sophies_bad", "kinderbad", "sbad"],
-        "sophie": ["sophie", "kinderzimmer"],
         "garage": ["garage", "garagentor"],
         "garagenhof": ["garagenhof", "einfahrt", "hof", "garagenzufahrt", "driveway"],
         "terrasse": ["terrasse", "terras", "freisitz", "patio"],
@@ -314,8 +322,10 @@ def classify_entity(entity_id: str, name: str, device_class: str | None) -> str 
     norm = normalize_text(f"{name} {entity_id}")
 
     # Check for excluded device classes unless explicit security keywords are present
-    if device_class in EXCLUDED_DC and not any(
-        k in norm for k in DOOR_WINDOW_KEYWORDS + MOTION_KEYWORDS + LOCK_KEYWORDS
+    if (
+        device_class in EXCLUDED_DC
+        and not any(k in norm for k in DOOR_WINDOW_KEYWORDS + MOTION_KEYWORDS)
+        and not has_lock_name(norm)
     ):
         return None
 
@@ -344,7 +354,7 @@ def classify_entity(entity_id: str, name: str, device_class: str | None) -> str 
         return Role.GLASS.value
 
     # 5. Lock / Deadbolt
-    if domain == "lock" or device_class == "lock" or any(k in norm for k in LOCK_KEYWORDS):
+    if domain == "lock" or device_class == "lock" or has_lock_name(norm):
         return Role.LOCK.value
 
     # 6. Doors & Windows
@@ -512,7 +522,7 @@ def discover_sensors(
         entry_delay = False
         if role == Role.ENTRY.value:
             norm_name = normalize_text(f"{name} {entity_id} {device_name or ''}")
-            if any(k in norm_name for k in ENTRY_DELAY_KEYWORDS):
+            if GATE.search(norm_name) or any(k in norm_name for k in ENTRY_DELAY_KEYWORDS):
                 entry_delay = True
 
         r_obj = rooms.get(matched_room_id) if matched_room_id else None
