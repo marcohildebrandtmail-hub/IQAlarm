@@ -93,6 +93,7 @@ test("level actions keep explicit profile scopes through editing, dry runs and p
   await page.getByRole("button",{name:"Duplizieren",exact:true}).click();
   await page.getByRole("dialog").getByLabel("Profilname",{exact:true}).fill("Kopie Regeln");
   await page.getByRole("dialog").getByRole("button",{name:"Speichern",exact:true}).click();
+  await expect.poll(async()=>Object.values((await ws(page,"get")).config.profiles).some(p=>p.name==="Kopie Regeln")).toBe(true);
   data=await ws(page,"get");const copy=Object.entries(data.config.profiles).find(([,p])=>p.name==="Kopie Regeln")[0];
   const copyAction=Object.values(data.config.actions).find(a=>a.message==="Nur abwesend"&&a.profile_ids.includes(copy));
   expect(copyAction.id).not.toBe(away.id);
@@ -234,8 +235,9 @@ test("level appearance edits retain security properties without the removed cont
   await expect(form.locator('input[type="checkbox"]')).toHaveCount(0);
   await form.getByLabel("Bezeichnung",{exact:true}).fill("Vollalarm");
   await form.getByRole("button",{name:"Level speichern",exact:true}).click();
-  const stage=(await ws(page,"get")).config.stages.find(s=>s.id==="5");
-  expect(stage.name).toBe("Vollalarm");expect(stage.requires_confirmation).toBe(true);expect(stage.allow_loud).toBe(true);expect(stage.latch).toBe(true);
+  const saved=async()=>(await ws(page,"get")).config.stages.find(s=>s.id==="5");
+  await expect.poll(async()=>(await saved()).name).toBe("Vollalarm");
+  const stage=await saved();expect(stage.requires_confirmation).toBe(true);expect(stage.allow_loud).toBe(true);expect(stage.latch).toBe(true);
 });
 
 test("a level action can wait for 3/3 and apply to one alarm profile",async({page})=>{
