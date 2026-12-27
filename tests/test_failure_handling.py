@@ -168,7 +168,7 @@ def monitoring(alarm=None):
         config=NS(external_monitoring={"enabled": True}),
         engine=NS(alarm_state=alarm, reactions_enabled=alarm is not None),
         stopped=True,
-        published=0,
+        now=time.time,
         persist=persist,
         publish=lambda: None,
     )

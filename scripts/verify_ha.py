@@ -12,6 +12,7 @@ import logging
 import shutil
 import tempfile
 import time
+from copy import deepcopy
 from pathlib import Path
 
 import aiohttp
@@ -20,8 +21,9 @@ from homeassistant import bootstrap, loader
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import area_registry
+from homeassistant.helpers import entity_registry as er
 
 logging.basicConfig(level=logging.WARNING)
 ROOT = Path(__file__).resolve().parents[1]
@@ -90,6 +92,7 @@ async def main() -> None:
                 hass.http.register_view(TestSessionView())
                 print("BROWSER HARNESS READY (bind Docker port to 127.0.0.1 only)", flush=True)
                 await asyncio.Event().wait()
+            await verify_lifecycle(hass)
         finally:
             await hass.async_stop()
 
@@ -249,7 +252,8 @@ async def verify(hass, target) -> str:
         flush=True,
     )
     await verify_actions(hass, runtime, calls, capture)
-    await verify_storage_failure(hass, runtime)
+    for name in ("iqalarm.configuration", "iqalarm.state"):
+        await verify_storage_failure(hass, runtime, name)
 
     admin = await hass.auth.async_create_user("IQAlarm admin", group_ids=[GROUP_ID_ADMIN])
     user = await hass.auth.async_create_user("IQAlarm user", group_ids=[GROUP_ID_USER])
@@ -472,12 +476,123 @@ async def verify(hass, target) -> str:
     return admin_token
 
 
-async def verify_storage_failure(hass, runtime) -> None:
+async def verify_lifecycle(hass) -> None:
+    """PIN change, switch persistence, split storage, invalid data and removal."""
+    from homeassistant.helpers import issue_registry
+
+    entry = hass.config_entries.async_entries("iqalarm")[0]
+    runtime = entry.runtime_data
+    storage = Path(hass.config.path(".storage"))
+    if runtime.engine.profile_id is not None:
+        await runtime.set_profile(None, "2468")
+
+    async def reconfigure(**data):
+        flow = await hass.config_entries.flow.async_init(
+            "iqalarm", context={"source": "reconfigure", "entry_id": entry.entry_id}
+        )
+        assert flow["step_id"] == "reconfigure", flow
+        return await hass.config_entries.flow.async_configure(flow["flow_id"], data)
+
+    unique_ids = {e.unique_id for e in er.async_get(hass).entities.values()}
+    assert (await reconfigure(current_pin="1111", pin="1357"))["errors"] == {
+        "current_pin": "wrong_pin"
+    }
+    assert (await reconfigure(current_pin="2468", pin="²²²²"))["errors"] == {"pin": "invalid_pin"}
+    result = await reconfigure(current_pin="2468", pin="1357")
+    assert result["reason"] == "reconfigure_successful", result
+    await runtime.validate_code("1357")
+    assert unique_ids == {e.unique_id for e in er.async_get(hass).entities.values()}
+    print("PASS PIN change keeps entry, entities and running system", flush=True)
+
+    switch = "switch.iqalarm_presence_simulation"
+    revision = runtime.config.revision
+    for service, state in (("turn_on", "on"), ("turn_off", "off")):
+        # Not through the service: earlier checks replaced it with a recorder.
+        await getattr(
+            hass.data["entity_components"]["switch"].get_entity(switch), f"async_{service}"
+        )()
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert hass.states.get(switch).state == state, (service, hass.states.get(switch))
+    runtime = entry.runtime_data
+    assert runtime.config.revision == revision
+    print("PASS simulation switch survives reload without a configuration change", flush=True)
+
+    def read(name):
+        return json.loads((storage / name).read_text(encoding="utf-8"))
+
+    def write(name, content):
+        (storage / name).write_text(json.dumps(content), encoding="utf-8")
+
+    config_file = await hass.async_add_executor_job(read, "iqalarm.configuration")
+    state_file = await hass.async_add_executor_job(read, "iqalarm.state")
+    assert "state" not in config_file["data"] and "state" in state_file["data"]
+    # An installation up to 2.21 keeps everything in the configuration file.
+    await hass.config_entries.async_unload(entry.entry_id)
+    legacy = deepcopy(config_file)
+    legacy["data"] |= {
+        "state": state_file["data"]["state"] | {"simulation_override": True},
+        "outputs": {},
+    }
+    await hass.async_add_executor_job(write, "iqalarm.configuration", legacy)
+    await hass.async_add_executor_job((storage / "iqalarm.state").unlink)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(switch).state == "on"
+    migrated = await hass.async_add_executor_job(read, "iqalarm.configuration")
+    assert set(migrated["data"]) == {"config", "write_id"}
+    assert migrated["data"]["config"] == config_file["data"]["config"]
+    print("PASS combined storage is split without losing configuration or state", flush=True)
+
+    await hass.config_entries.async_unload(entry.entry_id)
+    broken = deepcopy(migrated)
+    broken["data"]["config"]["stages"] = []
+    await hass.async_add_executor_job(write, "iqalarm.configuration", broken)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state.value == "setup_error", entry.state
+    issues = issue_registry.async_get(hass)
+    assert issues.async_get_issue("iqalarm", "storage_invalid")
+    assert hass.services.has_service("iqalarm", "arm_profile")
+    try:
+        await hass.services.async_call(
+            "iqalarm", "arm_profile", {"profile_id": "armed_night"}, blocking=True
+        )
+    except HomeAssistantError as err:
+        assert "nicht geladen" in str(err) or "not loaded" in str(err)
+    else:
+        raise AssertionError("Service accepted without a loaded entry")
+    await hass.async_add_executor_job(write, "iqalarm.configuration", migrated)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not issues.async_get_issue("iqalarm", "storage_invalid")
+    print("PASS invalid storage is explained once instead of retried forever", flush=True)
+
+    try:
+        await hass.services.async_call(
+            "iqalarm", "arm_profile", {"profile_id": "missing"}, blocking=True
+        )
+    except ServiceValidationError as err:
+        assert err.translation_key == "request_refused"
+    else:
+        raise AssertionError("Unknown profile accepted")
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+    def leftovers():
+        root = Path(hass.config.config_dir)
+        return [p.name for p in (*storage.glob("iqalarm*"), *root.glob(".iqalarm*"))]
+
+    assert await hass.async_add_executor_job(leftovers) == []
+    print("PASS removal deletes configuration, credentials and images", flush=True)
+
+
+async def verify_storage_failure(hass, runtime, name) -> None:
     """A disk that rejects writes must not look like a successful save."""
     from homeassistant.helpers import issue_registry
 
-    path = Path(hass.config.path(".storage", "iqalarm.configuration"))
-    backup = path.with_name("iqalarm.configuration.verify")
+    path = Path(hass.config.path(".storage", name))
+    backup = path.with_name(f"{name}.verify")
 
     def block():
         path.rename(backup)
@@ -506,7 +621,7 @@ async def verify_storage_failure(hass, runtime) -> None:
         while runtime._persistence_failed:  # noqa: ASYNC110
             await asyncio.sleep(0.1)
     assert not issue_registry.async_get(hass).async_get_issue("iqalarm", "storage_failed")
-    print("PASS failed disk writes are rejected, reported and retried", flush=True)
+    print(f"PASS {name}: failed disk writes are rejected, reported and retried", flush=True)
 
 
 async def verify_profiles(hass, entry, admin_token, user_token, calls) -> None:
@@ -854,7 +969,8 @@ async def verify_actions(hass, runtime, calls, capture) -> None:
         assert "Minute" in str(err)
     else:
         raise AssertionError("PIN rate limit not enforced")
-    runtime._failed_pins = [t - 61 for t in runtime._failed_pins]
+    await runtime.validate_code("2468", "another user")  # Not locked out by somebody else.
+    runtime._failed_pins.clear()
     await runtime.validate_code("2468")
     print(
         "PASS all action kinds, private camera files, ownership/timers, camera failure fallback, nonblocking escalation and PIN throttling",

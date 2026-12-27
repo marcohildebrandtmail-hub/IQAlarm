@@ -9,10 +9,10 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 MAX_UPLOAD = 10 * 1024 * 1024
 
 
-def prepare_image(payload: bytes) -> tuple[bytes, int, int]:
+def prepare_image(payload: bytes, limit: int = MAX_UPLOAD) -> tuple[bytes, int, int]:
     """Keep only bounded PNG/JPEG pixels, discarding metadata and extra frames."""
-    if not payload or len(payload) > MAX_UPLOAD:
-        raise ValueError("Grundriss muss zwischen 1 Byte und 10 MB groß sein")
+    if not payload or len(payload) > limit:
+        raise ValueError(f"Grundriss muss zwischen 1 Byte und {limit // 1024 // 1024} MB groß sein")
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)

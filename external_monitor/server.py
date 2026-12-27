@@ -11,6 +11,7 @@ import ssl
 import threading
 import time
 from collections import Counter
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -48,12 +49,18 @@ class Monitor:
             if "phone_numbers" not in {r[1] for r in db.execute("PRAGMA table_info(systems)")}:
                 db.execute("ALTER TABLE systems ADD COLUMN phone_numbers TEXT")
 
+    @contextmanager
     def connect(self):
+        """Commit or roll back like sqlite3 itself, and also close the file."""
         db = sqlite3.connect(self.path, timeout=15)
-        db.row_factory = sqlite3.Row
-        db.execute("PRAGMA foreign_keys=ON")
-        db.execute("PRAGMA synchronous=FULL")
-        return db
+        try:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("PRAGMA synchronous=FULL")
+            with db:
+                yield db
+        finally:
+            db.close()
 
     def expire(self):
         with self.lock, self.connect() as db:

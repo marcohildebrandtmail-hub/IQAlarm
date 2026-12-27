@@ -10,7 +10,13 @@ from pathlib import Path
 root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(root / ".ha-test"))
 
-from ha_live import HA, Request, urlopen  # noqa: E402
+try:
+    from ha_live import HA, Request, urlopen
+except ImportError:
+    sys.exit(
+        "Es fehlt .ha-test/ha_live.py mit dem Zugang zu Home Assistant. "
+        "Die Datei enthält Zugangsdaten und liegt deshalb nicht im Repository."
+    )
 
 
 def create_backup():

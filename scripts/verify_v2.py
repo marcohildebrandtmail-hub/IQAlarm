@@ -1,8 +1,10 @@
 """Real-Core checks for observation permissions, stages and private floorplans."""
 
 import asyncio
+import zipfile
 from copy import deepcopy
 from io import BytesIO
+from pathlib import Path
 
 import aiohttp
 from PIL import Image
@@ -63,7 +65,7 @@ async def verify_v2(hass, entry, admin_token, user_token, calls):
     assert runtime.engine.confirmed and not runtime.engine.reactions_enabled
     assert len(calls) == before, "Observer executed an action, camera or simulation"
     assert hass.states.get("alarm_control_panel.iqalarm").state == "disarmed"
-    assert hass.states.get("binary_sensor.iqalarm_aktiv").state == "off"
+    assert hass.states.get("binary_sensor.iqalarm_active").state == "off"
     try:
         await runtime.test_level("verified", False, "silent")
     except ValueError:
@@ -103,6 +105,7 @@ async def verify_v2(hass, entry, admin_token, user_token, calls):
             url, headers={**admin, "X-IQAlarm-Revision": str(revision)}, data=image.getvalue()
         ) as response:
             assert response.status == 400, "Stale upload revision accepted"
+        await verify_backup(session, origin, admin, user, runtime)
         jpeg = BytesIO()
         Image.new("RGB", (200, 100), "gray").save(jpeg, "JPEG")
         async with session.post(
@@ -133,7 +136,7 @@ async def verify_v2(hass, entry, admin_token, user_token, calls):
     assert runtime.engine.level == 4 and runtime.engine.stage_id == "verified"
     assert any(call[:2] == ("notify", "test_phone") for call in calls[before:])
     assert hass.states.get("alarm_control_panel.iqalarm").state == "triggered"
-    assert hass.states.get("binary_sensor.iqalarm_aktiv").state == "on"
+    assert hass.states.get("binary_sensor.iqalarm_active").state == "on"
     await runtime.set_profile(None, "2468")
     for entity_id in data["sensors"]:
         hass.states.async_set(entity_id, "off")
@@ -157,3 +160,61 @@ async def verify_v2(hass, entry, admin_token, user_token, calls):
         "PASS observation without devices/cameras/simulation, dynamic stage actions, generic HA on/off, private PNG/JPEG upload, geometry, revisions and restart",
         flush=True,
     )
+
+
+async def verify_backup(session, origin, admin, user, runtime) -> None:
+    """Download, change, restore; reject viewers, stale revisions and foreign files."""
+    url = origin + "/api/iqalarm/backup"
+    images = Path(runtime.hass.config.path(".iqalarm_floorplans"))
+
+    def stored():
+        return {path.name for path in images.iterdir()}
+
+    async with session.get(url) as response:
+        assert response.status == 401
+    async with session.get(url, headers=user) as response:
+        assert response.status == 403
+    async with session.post(url, headers=user, data=b"x") as response:
+        assert response.status == 403
+    saved = deepcopy(runtime.config.to_dict())
+    async with session.get(url, headers=admin) as response:
+        assert response.status == 200 and response.content_type == "application/zip"
+        archive = await response.read()
+    for secret in (runtime.entry.data["pin_hash"], runtime.entry.data["pin_salt"]):
+        assert secret.encode() not in zipfile.ZipFile(BytesIO(archive)).read("iqalarm_config.json")
+
+    changed = deepcopy(saved)
+    changed["floorplans"] = {}
+    changed["rooms"][next(iter(saved["rooms"]))]["name"] = "Geändert"
+    await runtime.update_config(changed, runtime.config.revision)
+    before = await runtime.hass.async_add_executor_job(stored)
+    revision = str(runtime.config.revision)
+    broken = BytesIO()
+    with zipfile.ZipFile(broken, "w") as target:
+        target.writestr("iqalarm_config.json", '{"config": {"rooms": {"x": 1}, "stages": 5}}')
+    for header, payload in (
+        ("1", archive),
+        (revision, b"no zip"),
+        (revision, broken.getvalue()),
+    ):
+        async with session.post(
+            url, headers={**admin, "X-IQAlarm-Revision": header}, data=payload
+        ) as response:
+            assert response.status == 400 and (await response.json())["message"]
+        assert str(runtime.config.revision) == revision
+    assert await runtime.hass.async_add_executor_job(stored) == before
+
+    async with session.post(
+        url, headers={**admin, "X-IQAlarm-Revision": revision}, data=archive
+    ) as response:
+        assert response.status == 200, await response.text()
+        assert (await response.json())["missing_images"] == []
+    restored = runtime.config.to_dict()
+    plans = [plan["image"] for plan in restored["floorplans"].values() if plan["image"]]
+    assert plans and set(plans) <= await runtime.hass.async_add_executor_job(stored)
+    for data in (restored, saved):
+        data.pop("revision")
+        for plan in data["floorplans"].values():
+            plan.pop("image")
+    assert restored == saved
+    print("PASS backup download and restore with floorplans, rights and rejections", flush=True)

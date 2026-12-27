@@ -7,20 +7,40 @@
         "description": "Nach der Einrichtung konfigurierst du Räume, Sensoren, Profile und Aktionen im IQAlarm-Seitenmenü. Optional kannst du das Entschärfen mit einer 4–12-stelligen PIN schützen.",
         "data": {
           "pin": "PIN zum Entschärfen (optional)"
+        },
+        "data_description": {
+          "pin": "Für das Entschärfen. Leer lassen, wenn keine PIN nötig ist."
+        }
+      },
+      "reconfigure": {
+        "title": "PIN ändern",
+        "description": "Neue PIN zum Entschärfen festlegen. Räume, Sensoren und Entitäten bleiben erhalten.",
+        "data": {
+          "current_pin": "Bisherige PIN",
+          "pin": "Neue PIN (optional)"
+        },
+        "data_description": {
+          "current_pin": "Die derzeit gültige PIN zum Entschärfen.",
+          "pin": "4–12 Ziffern. Leer lassen, um die PIN zu entfernen."
         }
       }
     },
     "error": {
-      "invalid_pin": "Bitte 4–12 Ziffern eingeben oder das Feld leer lassen."
+      "invalid_pin": "Bitte 4–12 Ziffern eingeben oder das Feld leer lassen.",
+      "wrong_pin": "Die bisherige PIN ist falsch."
     },
     "abort": {
-      "already_configured": "IQAlarm ist bereits eingerichtet."
+      "already_configured": "IQAlarm ist bereits eingerichtet.",
+      "reconfigure_successful": "Die PIN wurde geändert."
     }
   },
   "entity": {
     "binary_sensor": {
       "external_monitoring": {
         "name": "Externe Überwachung"
+      },
+      "active": {
+        "name": "Aktiv"
       }
     },
     "sensor": {
@@ -63,6 +83,18 @@
     "external_monitoring_failed": {
       "title": "Externe Überwachung von IQAlarm ist nicht verbunden",
       "description": "IQAlarm erreicht den externen Überwachungsdienst seit mehreren Minuten nicht. Neue Alarme werden nicht weitergegeben und keine SMS verschickt. Bitte Internetverbindung und Dienst prüfen. IQAlarm versucht es weiter."
+    },
+    "storage_invalid": {
+      "title": "IQAlarm-Konfiguration ist ungültig",
+      "description": "IQAlarm wurde nicht gestartet, weil die gespeicherten Daten nicht gelesen werden können: {reason}\n\nBitte eine Sicherung von Home Assistant wiederherstellen, die `.storage/iqalarm.configuration` enthält. Danach IQAlarm neu laden."
+    }
+  },
+  "exceptions": {
+    "request_refused": {
+      "message": "{reason}"
+    },
+    "not_loaded": {
+      "message": "IQAlarm ist nicht geladen."
     }
   }
 }

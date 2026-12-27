@@ -3,7 +3,6 @@
 from homeassistant.components.switch import SwitchEntity
 
 from .entity import IQAlarmEntity
-from .models import Configuration
 
 PARALLEL_UPDATES = 1
 
@@ -21,23 +20,10 @@ class IQAlarmSimulationSwitch(IQAlarmEntity, SwitchEntity):
 
     @property
     def is_on(self) -> bool:
-        return self.runtime.config.settings.simulation_enabled
-
-    async def _set(self, enabled: bool) -> None:
-        async with self.runtime.lock:
-            candidate = Configuration.from_dict(self.runtime.config.to_dict())
-            candidate.settings.simulation_enabled = enabled
-            candidate.revision += 1
-            async with self.runtime.storage_lock:
-                await self.runtime.store.async_save(config=candidate)
-            self.runtime.engine.config = candidate
-            self.runtime.publish()
-        if not enabled:
-            self.runtime.dispatcher.release_simulation()
-            await self.runtime.dispatcher.cleanup()
+        return self.runtime.simulation_enabled
 
     async def async_turn_on(self, **kwargs) -> None:
-        await self._set(True)
+        await self.runtime.set_simulation(True)
 
     async def async_turn_off(self, **kwargs) -> None:
-        await self._set(False)
+        await self.runtime.set_simulation(False)
