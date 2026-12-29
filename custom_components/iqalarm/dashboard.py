@@ -25,7 +25,7 @@ def dashboard_snapshot(instance):
     )
     display["rooms"] = {}
     for room_id, room in status["rooms"].items():
-        entry = _pick(room, "level confirmed open motion persons quarantined")
+        entry = _pick(room, "level confirmed open motion persons quarantined light")
         if "recognitions" in room:
             entry["recognitions"] = [
                 _pick(recognition, "stage_id level confirmed event expires_at")

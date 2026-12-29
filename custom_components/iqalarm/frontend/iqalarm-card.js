@@ -1,7 +1,7 @@
 /* Read-only Lovelace card. Rendering and timer projection are shared with IQAlarm. */
-import {LIVE_VIEW_CSS,patchHTML,recognitionDisplayData,statusRings,displayedLevel} from "./live-view.js?v=2.22.0";
+import {LIVE_VIEW_CSS,patchHTML,recognitionDisplayData,statusRings,displayedLevel} from "./live-view.js?v=2.23.0";
 
-const LOADED_VERSION="2.22.0";
+const LOADED_VERSION="2.23.0";
 const RELOAD_KEY="iqalarm-card-reload";
 /* After an update an open page keeps the old module, because custom elements cannot
    be redefined. Reload it, but never while a dashboard is being edited and at most
@@ -279,7 +279,7 @@ export class IQAlarmFloorplanCard extends IQAlarmCard {
     if(!this._live||!this._data){patchHTML(host,`<p class="message" role="status">${esc(this._message||"Verbinde mit IQAlarm …")}</p>`);return;}
     if(!this._floorplanRenderer){
       if(!this._rendererPromise&&!this._rendererFailed){
-        this._rendererPromise=import("./iqalarm-panel.js?v=2.22.0").then(module=>{
+        this._rendererPromise=import("./iqalarm-panel.js?v=2.23.0").then(module=>{
           this._floorplanRenderer=module;this.shadowRoot.querySelector("style").textContent=LIVE_VIEW_CSS+module.FLOORPLAN_VIEW_CSS+floorplanCss;
           if(this.isConnected)this._render();
         }).catch(()=>{this._rendererFailed=true;if(this.isConnected)this._render();});

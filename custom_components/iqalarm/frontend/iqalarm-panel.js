@@ -1,17 +1,17 @@
-import {sensorTypeField, sensorTypeChoices, setSensorType, sensorListGroup, isSensorInput, suggestedSensorType, createSensor, SENSOR_TYPES} from "./sensor-types.js?v=2.22.0";
-import {insideRoomChoices, outsideInsideControls, outsideInsideSVG, renderOutsideInside, setOutsideInside} from "./outside-inside.js?v=2.22.0";
-import {openRobotDialog, readRobotForm, renderCoverage, updateRobotStatuses} from "./robots.js?v=2.22.0";
-import {TOPOLOGY_CSS, connectionEditor, imageControls, roomConnections, setRoomConnection} from "./floorplan-topology.js?v=2.22.0";
-import {SUBZONE_EDITOR_CSS, SUBZONE_VIEW_CSS, evaluateRoomZones, roomZoneEditor, roomZoneEditorSVG, roomZoneLiveSVG} from "./floorplan-subzones.js?v=2.22.0";
-import {DISARMED_MOTION_COLOR, mixHex, sensorMotionVisual} from "./floorplan-motion.js?v=2.22.0";
-import {LIVE_VIEW_CSS, patchHTML, patchNode, statusRings, triggerRows, recognitionDisplayData, displayedLevel} from "./live-view.js?v=2.22.0";
-import {RULE_SOURCES_CSS, updateRuleSources} from "./rule-sources.js?v=2.22.0";
-import {bindIconFields, iconField, MDI_ICON, roomSymbol, sensorSymbol, symbolHTML} from "./display-icons.js?v=2.22.0";
-import {DraftJournal} from "./floorplan-drafts.js?v=2.22.0";
-import {renderBackup,renderLevels, renderProfiles, renderConfirmationContext, openRuleDialog, readRuleForm, readAutomaticDetection, readPersonDetection, readAlarmEscalation} from "./level-configuration.js?v=2.22.0";
-import "./window-assistant.js?v=2.22.0";
-import {alignPlanZones, buildGraphicZones, graphicViewBox, hasRoomReference, mergePolygons, orthogonalizePolygon, randomId, resolveRoom, roomGroups, roomVisualCenter} from "./floorplan-rooms.js?v=2.22.0";
-/* IQAlarm 2.22.0 · native ES module · no CDN, framework or build required. */
+import {sensorTypeField, sensorTypeChoices, setSensorType, sensorListGroup, isSensorInput, suggestedSensorType, createSensor, SENSOR_TYPES} from "./sensor-types.js?v=2.23.0";
+import {insideRoomChoices, outsideInsideControls, outsideInsideSVG, renderOutsideInside, setOutsideInside} from "./outside-inside.js?v=2.23.0";
+import {openRobotDialog, readRobotForm, renderCoverage, updateRobotStatuses} from "./robots.js?v=2.23.0";
+import {TOPOLOGY_CSS, connectionEditor, imageControls, roomConnections, setRoomConnection} from "./floorplan-topology.js?v=2.23.0";
+import {SUBZONE_EDITOR_CSS, SUBZONE_VIEW_CSS, evaluateRoomZones, roomZoneEditor, roomZoneEditorSVG, roomZoneLiveSVG} from "./floorplan-subzones.js?v=2.23.0";
+import {DISARMED_MOTION_COLOR, mixHex, sensorMotionVisual} from "./floorplan-motion.js?v=2.23.0";
+import {LIVE_VIEW_CSS, patchHTML, patchNode, statusRings, triggerRows, recognitionDisplayData, displayedLevel} from "./live-view.js?v=2.23.0";
+import {RULE_SOURCES_CSS, updateRuleSources} from "./rule-sources.js?v=2.23.0";
+import {bindIconFields, iconField, MDI_ICON, roomSymbol, sensorSymbol, symbolHTML} from "./display-icons.js?v=2.23.0";
+import {DraftJournal} from "./floorplan-drafts.js?v=2.23.0";
+import {renderBackup,renderLevels, renderProfiles, renderConfirmationContext, openRuleDialog, readRuleForm, readAutomaticDetection, readPersonDetection, readAlarmEscalation} from "./level-configuration.js?v=2.23.0";
+import "./window-assistant.js?v=2.23.0";
+import {alignPlanZones, buildGraphicZones, graphicViewBox, hasRoomReference, mergePolygons, orthogonalizePolygon, randomId, resolveRoom, roomGroups, roomVisualCenter} from "./floorplan-rooms.js?v=2.23.0";
+/* IQAlarm 2.23.0 · native ES module · no CDN, framework or build required. */
 const WINDOW_CSS = `.window-group{padding:18px 0;border-bottom:1px solid var(--divider-color,#dce3ec)}.window-inputs{margin:14px 0 0 24px;padding-left:18px;border-left:2px solid var(--divider-color,#dce3ec)}.window-inputs code{display:block;font-size:10px;overflow-wrap:anywhere;color:var(--secondary-text-color,#64758b)}.information{border-color:color-mix(in srgb,var(--primary-color,#2986bb) 25%,transparent)}.information summary,details.banner summary{cursor:pointer;font-size:13px}.information ha-icon{color:var(--primary-color,#2986bb)}`;
 const RECOGNITION_FADE_SECONDS = 1.5;
 const CATEGORIES={information:"Information",warning:"Warnung",alarm:"Alarm",fault:"Störung",isolated:"Isoliert"};
@@ -47,7 +47,7 @@ const selected = (a, b) => a === b ? " selected" : "";
 const options = (items, value = "", blank = "") => `${blank ? `<option value="">${esc(blank)}</option>` : ""}${Object.entries(items).map(([id, label]) => `<option value="${esc(id)}"${selected(id, value)}>${esc(label)}</option>`).join("")}`;
 const date = (epoch) => new Date(epoch * 1000).toLocaleString("de-DE", {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"});
 
-export const FLOORPLAN_VIEW_CSS = `.plan-wrap{position:relative;width:100%;background:var(--primary-background-color,#f3f6fa);border-radius:14px;overflow:hidden;margin-top:16px}.plan-wrap.graphic-mode{background:radial-gradient(circle at 50% 30%,#132846 0%,#08111f 100%);border:1px solid #1e3a5f;box-shadow:inset 0 0 42px #0009}.plan-wrap.template-mode{background:#0b1526;border:1px solid #1e3a5f}.plan-wrap.template-mode image{opacity:.38;filter:grayscale(.35) contrast(1.08)}.plan-wrap svg{display:block;width:100%;height:100%}.plan-wrap polygon{cursor:pointer;stroke-width:2}.plan-wrap .draft{pointer-events:none;fill:#2986bb40;stroke:#38bdf8;stroke-dasharray:6 4}.plan-wrap text{pointer-events:none;paint-order:stroke;stroke:var(--iq-surface);stroke-width:3px;stroke-linejoin:round;fill:var(--primary-text-color,#122);font-weight:650}.plan-wrap g[data-room]{cursor:pointer}.plan-wrap g[data-room]:focus-visible{outline:none}.plan-wrap g[data-room]:focus-visible .room-badge{stroke:#38bdf8;stroke-width:2.6}.plan-wrap g[data-room] text{stroke:#07101d;stroke-width:3.5px;fill:#f8fafc;font-weight:720;letter-spacing:.2px}.plan-wrap g[data-room] .room-sub{fill:#cbd5e1;font-weight:600}.plan-wrap g[data-room] .room-sub.info{fill:#7dd3fc;font-weight:650}.plan-wrap g[data-room] .room-sub.warn{fill:#fbbf24;font-weight:650}.plan-wrap g[data-room] .room-sub.alert{fill:#f87171;font-weight:700}.plan-wrap g[data-room] .room-sub.motion{fill:#c084fc;font-weight:700}.plan-wrap .room-corner,.plan-wrap .room-glow,.plan-wrap .room-inner,.plan-wrap .room-link{pointer-events:none}.plan-wrap .room-label-group{cursor:grab;touch-action:none;user-select:none}.plan-wrap .room-label-group .room-badge{pointer-events:all;cursor:grab}.plan-wrap .room-label-group text{pointer-events:none}.plan-wrap .room-label-group:hover .room-badge{stroke:#38bdf8;stroke-width:2.4;filter:drop-shadow(0 0 8px #38bdf8aa)}.plan-wrap .room-label-group.dragging{cursor:grabbing;opacity:.88}.plan-wrap .room-label-group.dragging .room-badge{cursor:grabbing}.plan-wrap .room-label-group:focus-visible{outline:none}.plan-wrap .room-label-group:focus-visible .room-badge{stroke:#38bdf8;stroke-width:2.6}.plan-wrap .room-label-group.active-positioning .room-badge{stroke:#38bdf8;stroke-width:3.2;filter:drop-shadow(0 0 14px #38bdf8);animation:pulse-badge 1.4s infinite}
+export const FLOORPLAN_VIEW_CSS = `.plan-wrap{position:relative;width:100%;background:var(--primary-background-color,#f3f6fa);border-radius:14px;overflow:hidden;margin-top:16px}.plan-wrap.graphic-mode{background:radial-gradient(circle at 50% 30%,#132846 0%,#08111f 100%);border:1px solid #1e3a5f;box-shadow:inset 0 0 42px #0009}.plan-wrap.template-mode{background:#0b1526;border:1px solid #1e3a5f}.plan-wrap.template-mode image{opacity:.38;filter:grayscale(.35) contrast(1.08)}.plan-wrap svg{display:block;width:100%;height:100%}.plan-wrap polygon{cursor:pointer;stroke-width:2}.plan-wrap .draft{pointer-events:none;fill:#2986bb40;stroke:#38bdf8;stroke-dasharray:6 4}.plan-wrap text{pointer-events:none;paint-order:stroke;stroke:var(--iq-surface);stroke-width:3px;stroke-linejoin:round;fill:var(--primary-text-color,#122);font-weight:650}.plan-wrap g[data-room]{cursor:pointer}.plan-wrap g[data-room]:focus-visible{outline:none}.plan-wrap g[data-room]:focus-visible .room-badge{stroke:#38bdf8;stroke-width:2.6}.plan-wrap g[data-room] text{stroke:#07101d;stroke-width:3.5px;fill:#f8fafc;font-weight:720;letter-spacing:.2px}.plan-wrap g[data-room] .room-sub{fill:#cbd5e1;font-weight:600}.plan-wrap g[data-room] .room-sub.info{fill:#7dd3fc;font-weight:650}.plan-wrap g[data-room] .room-sub.warn{fill:#fbbf24;font-weight:650}.plan-wrap g[data-room] .room-sub.alert{fill:#f87171;font-weight:700}.plan-wrap g[data-room] .room-sub.motion{fill:#c084fc;font-weight:700}.plan-wrap g[data-room] .room-sub.light{fill:#fde047;font-weight:650}.plan-wrap g[data-room] .room-sub.light-base{fill:#fef08a;fill-opacity:.72;font-weight:550}.plan-wrap .room-corner,.plan-wrap .room-glow,.plan-wrap .room-inner,.plan-wrap .room-link{pointer-events:none}.plan-wrap .room-label-group{cursor:grab;touch-action:none;user-select:none}.plan-wrap .room-label-group .room-badge{pointer-events:all;cursor:grab}.plan-wrap .room-label-group text{pointer-events:none}.plan-wrap .room-label-group:hover .room-badge{stroke:#38bdf8;stroke-width:2.4;filter:drop-shadow(0 0 8px #38bdf8aa)}.plan-wrap .room-label-group.dragging{cursor:grabbing;opacity:.88}.plan-wrap .room-label-group.dragging .room-badge{cursor:grabbing}.plan-wrap .room-label-group:focus-visible{outline:none}.plan-wrap .room-label-group:focus-visible .room-badge{stroke:#38bdf8;stroke-width:2.6}.plan-wrap .room-label-group.active-positioning .room-badge{stroke:#38bdf8;stroke-width:3.2;filter:drop-shadow(0 0 14px #38bdf8);animation:pulse-badge 1.4s infinite}
 @keyframes pulse-room-glow{0%,100%{fill-opacity:.34;stroke-opacity:.44}50%{fill-opacity:.10;stroke-opacity:.16}}
 @keyframes pulse-room-badge{0%,100%{stroke-width:2.6px;filter:drop-shadow(0 0 10px currentColor)}50%{stroke-width:1.5px;filter:drop-shadow(0 0 2px currentColor)}}
 .plan-wrap .room-glow.anim-pulse{animation:pulse-room-glow 1.5s ease-in-out infinite}
@@ -1588,6 +1588,8 @@ class IQAlarmPanel extends HTMLElement {
     if (info.interactionText && showMotion) subLines.push({text: info.interactionText, kind: "interaction"});
     if (info.quarantineText) subLines.push({text: info.quarantineText, kind: "quarantine"});
     subLines.sort((a,b)=>Number(a.text==="Potenziell unsicher")-Number(b.text==="Potenziell unsicher"));
+    const lightLine = formatRoomLight(status.light, now + (this._displayClockOffset || 0));
+    if (lightLine) subLines.push(lightLine);
     return {info, isArmed, hasBreach, redBreach, activeAlert, animClass, color, baseColor, overlayColor, overlayIntensity, glowOpacity, fillId, subLines,
       fadeSeconds:timed?(fading?remaining:recognition?RECOGNITION_FADE_SECONDS:0):(motionOnlyFading?1.05:RECOGNITION_FADE_SECONDS)};
   }
@@ -1672,7 +1674,9 @@ class IQAlarmPanel extends HTMLElement {
 
     const tspans = subLines.map(l => {
       let fillClass = "room-sub";
-      if(l.kind === "information")fillClass="room-sub info";
+      if(l.kind === "light")fillClass="room-sub light";
+      else if(l.kind === "light-base")fillClass="room-sub light-base";
+      else if(l.kind === "information")fillClass="room-sub info";
       else if (l.kind !== "quiet") {
         if (presentation.redBreach) fillClass = "room-sub alert";
         else if (hasBreach) fillClass = "room-sub motion";
@@ -3222,6 +3226,29 @@ class IQAlarmPanel extends HTMLElement {
   }
 }
 
+
+export function formatRoomLight(light, serverNow = Date.now() / 1000) {
+  if (!light || typeof light !== "object" || !light.source) return null;
+  if (light.source === "base") return {text: "Grundlicht", kind: "light-base"};
+  if (light.source === "switch") return {text: "Licht · Schalter", kind: "light"};
+  if (light.source === "contact") return {text: "Licht · Kontakt", kind: "light"};
+  if (light.source === "mode") return {text: "Licht · Modus", kind: "light"};
+  if (light.source === "scene") return {text: "Licht · Szene", kind: "light"};
+  if (light.source === "motion") {
+    if (light.motion) return {text: "Licht · Automatik", kind: "light"};
+    if (Number.isFinite(light.off_at)) {
+      const diff = light.off_at - serverNow;
+      if (diff < -2) return light.off_action === "base" ? {text: "Grundlicht", kind: "light-base"} : null;
+      const secs = Math.max(0, Math.ceil(diff));
+      const h = Math.floor(secs / 3600);
+      const m = Math.floor((secs % 3600) / 60);
+      const s = String(secs % 60).padStart(2, "0");
+      const timer = h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${String(m).padStart(2, "0")}:${s}`;
+      return {text: `Licht ${timer}`, kind: "light"};
+    }
+  }
+  return {text: "Licht an", kind: "light"};
+}
 
 // Render the shared live SVG without constructing or connecting the editor panel.
 export function renderLiveFloorplan(data,plan,{now=Date.now()/1000,images=new Map(),first=true}={}) {

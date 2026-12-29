@@ -12,11 +12,13 @@ from datetime import timedelta
 from pathlib import Path
 
 import voluptuous as vol
+from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, EVENT_STATE_CHANGED
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
@@ -26,6 +28,7 @@ from .clock import AlarmClock
 from .const import CONTACT_ROLES, EVENT_TYPE, SIGNAL_UPDATE, Role
 from .correlation_engine import CorrelationEngine
 from .external_monitor import ExternalMonitor
+from .iqlight_bridge import match_room_lights
 from .issues import set_issue
 from .models import Configuration, EventLog
 from .opening_types import is_window_contact
@@ -98,6 +101,9 @@ class IQAlarmRuntime:
         self.windows: dict[str, WindowTracker] = {}
         self._press_seen: dict[str, float] = {}
         self._button_cancels: list[Callable] = []
+        self._iqlight_unsub: Callable | None = None
+        self._iqlight_bound_runtime: object | None = None
+        self._published_room_lights: dict[str, dict] = {}
 
     @property
     def config(self) -> Configuration:
@@ -267,6 +273,15 @@ class IQAlarmRuntime:
         await self._attach_button_triggers()
         self.cancels.append(self.hass.bus.async_listen(EVENT_STATE_CHANGED, self._state_changed))
         self.cancels.append(
+            async_dispatcher_connect(self.hass, "iqlight_update", self._on_iqlight_update)
+        )
+        self.cancels.append(
+            async_dispatcher_connect(
+                self.hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._on_config_entry_changed
+            )
+        )
+        self._bind_iqlight_runtime()
+        self.cancels.append(
             async_track_time_interval(self.hass, self._tick, timedelta(milliseconds=100))
         )
         self.cancels.append(self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, self._ha_stop))
@@ -329,6 +344,10 @@ class IQAlarmRuntime:
         for cancel in self._button_cancels:
             cancel()
         self._button_cancels.clear()
+        if self._iqlight_unsub is not None:
+            self._iqlight_unsub()
+            self._iqlight_unsub = None
+        self._iqlight_bound_runtime = None
         selected = [s for s in self.config.sensors.values() if s.enabled and s.device_trigger]
         if not selected:
             return
@@ -442,6 +461,10 @@ class IQAlarmRuntime:
         for cancel in self._button_cancels:
             cancel()
         self._button_cancels.clear()
+        if self._iqlight_unsub is not None:
+            self._iqlight_unsub()
+            self._iqlight_unsub = None
+        self._iqlight_bound_runtime = None
         if self.worker:
             self.worker.cancel()
             await asyncio.gather(self.worker, return_exceptions=True)
@@ -1040,11 +1063,83 @@ class IQAlarmRuntime:
         await self.persist()
         return result
 
+    def _loaded_iqlight_runtime(self):
+        config_entries = getattr(self.hass, "config_entries", None)
+        if config_entries is None or not hasattr(config_entries, "async_loaded_entries"):
+            return None
+        entries = config_entries.async_loaded_entries("iqlight")
+        rt = getattr(entries[0], "runtime_data", None) if entries else None
+        return None if rt is None or getattr(rt, "stopped", False) else rt
+
+    @callback
+    def _bind_iqlight_runtime(self) -> None:
+        rt = self._loaded_iqlight_runtime()
+        if rt is self._iqlight_bound_runtime:
+            return
+        if self._iqlight_unsub is not None:
+            self._iqlight_unsub()
+            self._iqlight_unsub = None
+        self._iqlight_bound_runtime = rt
+        subscribe = getattr(rt, "subscribe", None) if rt is not None else None
+        if callable(subscribe):
+            self._iqlight_unsub = subscribe(self._on_iqlight_update)
+
+    @callback
+    def _on_config_entry_changed(self, _change, entry) -> None:
+        if self.stopped or getattr(entry, "domain", None) != "iqlight":
+            return
+        self._bind_iqlight_runtime()
+        self._on_iqlight_update()
+
+    @callback
+    def _on_iqlight_update(self) -> None:
+        if self.stopped:
+            return
+        if self._iqlight_room_lights(time.time(), self.now()) != self._published_room_lights:
+            self.publish()
+
+    def _iqlight_room_lights(self, real_now: float, alarm_now: float) -> dict[str, dict]:
+        rt = self._loaded_iqlight_runtime()
+        snapshot_fn = getattr(rt, "snapshot", None) if rt is not None else None
+        if not callable(snapshot_fn):
+            return {}
+        try:
+            iqlight_snap = snapshot_fn()
+            ent_reg = er.async_get(self.hass)
+            dev_reg = dr.async_get(self.hass)
+            entity_areas: dict[str, str] = {}
+            for eid in self.config.sensors.keys() | self.config.window_members():
+                rec = ent_reg.async_get(eid)
+                area = getattr(rec, "area_id", None) if rec else None
+                if not area and rec and getattr(rec, "device_id", None):
+                    dev = dev_reg.async_get(rec.device_id)
+                    area = getattr(dev, "area_id", None) if dev else None
+                if isinstance(area, str) and area:
+                    entity_areas[eid] = area
+            return match_room_lights(
+                self.config,
+                iqlight_snap,
+                entity_areas=entity_areas,
+                clock_offset=alarm_now - real_now,
+                now=real_now,
+            )
+        except Exception:
+            _LOGGER.debug("IQAlarm could not read IQLight state", exc_info=True)
+            return {}
+
     def snapshot(self) -> dict:
         details = self._window_details()
+        alarm_now = self.now()
+        real_now = time.time()
+        status = self.engine.snapshot(alarm_now)
+        room_lights = self._iqlight_room_lights(real_now, alarm_now)
+        self._published_room_lights = room_lights
+        for room_id, light in room_lights.items():
+            if room_id in status["rooms"]:
+                status["rooms"][room_id]["light"] = light
         return {
             "available": True,
-            "status": self.engine.snapshot(self.now()),
+            "status": status,
             "external_monitor": self.external.public(),
             "config": self.config.to_dict(),
             "pin_required": bool(self.entry.data.get("pin_hash")),
