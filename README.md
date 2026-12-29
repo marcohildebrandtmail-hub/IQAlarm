@@ -1,5 +1,11 @@
 # IQAlarm
 
+### Version 2.24.1 · Lichtanzeige pro Leuchte
+
+Der Grundriss übernimmt den in IQLight gewählten Anzeigeraum jeder Leuchte.
+Ein Außenband kann dadurch im Garagenhof erscheinen, während die Innenbeleuchtung
+in der Garage bleibt. Die Leuchten können weiter gemeinsam gesteuert werden.
+
 ### Version 2.15.3 · Einzelne Grundrisse als Karte auswählen
 
 Im visuellen Karteneditor kann unter **Grundriss** eine einzelne Etage oder
