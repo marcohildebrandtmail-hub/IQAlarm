@@ -1127,6 +1127,11 @@ class IQAlarmRuntime:
             _LOGGER.debug("IQAlarm could not read IQLight state", exc_info=True)
             return {}
 
+    def _companion_paths(self) -> dict[str, str]:
+        data = getattr(self.hass, "data", None)
+        panels = data.get("frontend_panels", {}) if isinstance(data, dict) else {}
+        return {dom: f"/{dom}" for dom in ("iqhome", "iqlight") if dom in panels}
+
     def snapshot(self) -> dict:
         details = self._window_details()
         alarm_now = self.now()
@@ -1146,6 +1151,7 @@ class IQAlarmRuntime:
             "windows": {key: tracker.reading for key, tracker in self.windows.items()},
             "window_details": details,
             "information": self._lock_information(details),
+            "companion_paths": self._companion_paths(),
         }
 
     def _window_details(self):

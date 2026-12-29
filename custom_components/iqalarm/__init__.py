@@ -11,10 +11,11 @@ from aiohttp import web
 from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntry
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.http import KEY_HASS
 from homeassistant.helpers.service import async_register_admin_service
 
@@ -115,6 +116,27 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     return True
 
 
+def _iqhome_active(hass: HomeAssistant) -> bool:
+    """Hide IQAlarm's own sidebar link when IQHome acts as the umbrella sidebar entry."""
+    return any(
+        getattr(entry, "disabled_by", None) is None
+        for entry in hass.config_entries.async_entries("iqhome")
+    )
+
+
+async def _async_register_panel(hass: HomeAssistant, *, hide_sidebar: bool) -> None:
+    await panel_custom.async_register_panel(
+        hass,
+        frontend_url_path=DOMAIN,
+        webcomponent_name="iqalarm-panel",
+        sidebar_title=None if hide_sidebar else "IQAlarm",
+        sidebar_icon=None if hide_sidebar else "mdi:shield-check",
+        module_url=f"/iqalarm_static/iqalarm-panel.js?v={VERSION}",
+        require_admin=True,
+        config_panel_domain=DOMAIN,
+    )
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     data = hass.data.setdefault(DOMAIN, {})
     instance = IQAlarmRuntime(hass, entry)
@@ -134,6 +156,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     set_issue(hass, "storage_invalid", False)
     data["runtime"] = instance
     panel_registered = platforms_loaded = False
+    sidebar_hidden = _iqhome_active(hass)
     try:
         if not data.get("api_registered"):
             await hass.http.async_register_static_paths(
@@ -151,16 +174,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             data["api_registered"] = True
         if DOMAIN in hass.data.get(frontend.DATA_PANELS, {}):
             raise HomeAssistantError("Der Seitenpanel-Pfad /iqalarm ist bereits belegt")
-        await panel_custom.async_register_panel(
-            hass,
-            frontend_url_path=DOMAIN,
-            webcomponent_name="iqalarm-panel",
-            sidebar_title="IQAlarm",
-            sidebar_icon="mdi:shield-check",
-            module_url=f"/iqalarm_static/iqalarm-panel.js?v={VERSION}",
-            require_admin=True,
-            config_panel_domain=DOMAIN,
-        )
+        await _async_register_panel(hass, hide_sidebar=sidebar_hidden)
         panel_registered = True
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         platforms_loaded = True
@@ -175,6 +189,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await instance.stop()
         data.pop("runtime", None)
         raise
+
+    async def _sync_sidebar(hide: bool) -> None:
+        if instance.stopped:
+            return
+        frontend.async_remove_panel(hass, DOMAIN)
+        await _async_register_panel(hass, hide_sidebar=hide)
+        instance.publish()
+
+    @callback
+    def _on_entry_changed(_change: object, changed_entry: object) -> None:
+        nonlocal sidebar_hidden
+        if instance.stopped or getattr(changed_entry, "domain", None) not in ("iqhome", "iqlight"):
+            return
+        now_hidden = _iqhome_active(hass)
+        if now_hidden != sidebar_hidden:
+            sidebar_hidden = now_hidden
+            hass.async_create_task(_sync_sidebar(now_hidden), "IQAlarm sidebar sync")
+        else:
+            instance.publish()
+
+    entry.async_on_unload(
+        async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _on_entry_changed)
+    )
     instance.publish()
     return True
 
