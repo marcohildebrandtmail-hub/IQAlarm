@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+import pytest
 from iqalarm_core.dashboard import dashboard_snapshot
 from iqalarm_core.iqlight_bridge import match_room_lights, match_rooms, summarize_groups
 
@@ -220,6 +221,92 @@ def test_splits_shared_light_room_by_control_groups_for_bath_and_shower():
         "off_minutes": 5.0,
         "off_action": "off",
     }
+
+
+@pytest.mark.parametrize(
+    ("active", "expected"),
+    [
+        ([], set()),
+        (["wled_device.outside"], {"yard"}),
+        (["wled_device.inside"], {"inside"}),
+        (["light.ceiling"], {"inside"}),
+        (["wled_device.inside", "wled_device.outside"], {"inside", "yard"}),
+        (["light.ceiling", "wled_device.outside"], {"inside", "yard"}),
+    ],
+)
+def test_display_groups_split_wled_lights_even_for_automation_room(active, expected):
+    config = {
+        "rooms": {
+            "inside": {"id": "inside", "name": "Garage"},
+            "yard": {"id": "yard", "name": "Garagenhof"},
+        }
+    }
+
+    def group(*lights, source="other"):
+        return {
+            "lights": list(lights),
+            "lights_on": [light for light in lights if light in active],
+            "source": source,
+        }
+
+    outside, inside = "wled_device.outside", "wled_device.inside"
+    ceiling = group("light.ceiling", source="switch")
+    controls = [ceiling, group(inside, outside)]
+    snapshot = {
+        "rooms": [
+            {"id": "garage", "name": "Garage", "lights": ["light.ceiling", inside, outside]},
+            {"id": "hof", "name": "Garagenhof", "lights": [], "automation_room": True},
+        ],
+        "display_rooms": {outside: "hof"},
+        "room_status": {
+            "garage": {"groups": controls, "display_groups": [ceiling, group(inside)]},
+            "hof": {"groups": [group()], "display_groups": [group(outside)]},
+        },
+    }
+    lights = match_room_lights(config, snapshot)
+    assert set(lights) == expected
+    if "yard" in lights:
+        assert lights["yard"]["source"] == "other"
+    if "light.ceiling" in active:
+        assert lights["inside"]["source"] == "switch"
+    assert controls[1] == group(inside, outside)
+
+
+def test_empty_display_groups_never_fall_back_to_controls_and_old_snapshots_still_work():
+    config = {"rooms": {"a": {"id": "a", "name": "Garage"}}}
+    status = {
+        "groups": [{"lights_on": ["light.strip"], "source": "switch"}],
+        "display_groups": [],
+    }
+    snapshot = {
+        "rooms": [{"id": "garage", "name": "Garage", "lights": ["light.strip"]}],
+        "room_status": {"garage": status},
+    }
+    assert match_room_lights(config, snapshot) == {}
+    del status["display_groups"]
+    assert match_room_lights(config, snapshot)["a"]["source"] == "switch"
+
+
+def test_display_group_retains_motion_timer_in_new_room():
+    config = {"rooms": {"outside": {"id": "outside", "name": "Garagenhof"}}}
+    snapshot = {
+        "rooms": [{"id": "hof", "name": "Garagenhof", "lights": [], "automation_room": True}],
+        "room_status": {
+            "hof": {
+                "display_groups": [
+                    {
+                        "lights_on": ["light.strip"],
+                        "source": "motion",
+                        "off_at": 200.0,
+                        "off_minutes": 5,
+                    }
+                ]
+            }
+        },
+    }
+    lights = match_room_lights(config, snapshot, clock_offset=10, now=150)
+    assert lights["outside"]["off_at"] == 210
+    assert lights["outside"]["source"] == "motion"
 
 
 def test_group_summarization_prioritizes_switch_over_timer_over_base_light():

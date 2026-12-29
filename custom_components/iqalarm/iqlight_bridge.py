@@ -1,4 +1,4 @@
-"""Zero-config room and light-group bridge from IQLight to IQAlarm.
+"""Room and light-group bridge from IQLight to IQAlarm.
 
 Kept free of Home Assistant imports so the matching and timer summarization
 can be tested directly alongside the independent correlation engine.
@@ -341,11 +341,21 @@ def match_room_lights(
     result: dict[str, dict[str, Any]] = {}
     for lrid, alarm_room_ids in by_light_room.items():
         lr = matched[alarm_room_ids[0]]
-        if not lr.get("lights"):
-            continue
         status = room_status.get(lrid)
-        groups = status.get("groups") if isinstance(status, dict) else None
-        if not isinstance(groups, list) or not groups:
+        if not isinstance(status, dict):
+            continue
+        # IQLight splits control groups per light for display only. An explicit []
+        # means all lights moved away; even a room without controls can receive them.
+        if "display_groups" in status:
+            groups = status["display_groups"]
+        elif lr.get("lights"):
+            groups = status.get("groups")
+        else:
+            continue
+        if not isinstance(groups, list):
+            continue
+        groups = [group for group in groups if isinstance(group, dict)]
+        if not groups:
             continue
 
         if len(alarm_room_ids) == 1:
