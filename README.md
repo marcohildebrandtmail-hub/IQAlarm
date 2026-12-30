@@ -1,5 +1,10 @@
 # IQAlarm
 
+### Version 2.24.3 · Kopfleiste bleibt beim Scrollen stehen
+
+Die obere Leiste bleibt jetzt wie in IQHome und IQLight unter der Statusleiste
+des Handys stehen. Die Reiter darunter scrollen mit dem Inhalt mit.
+
 ### Version 2.24.2 · Stabile Navigation zwischen den IQ-Apps
 
 Die Tasten **Home**, **Licht** und **Alarm** bleiben auch beim Laden an
