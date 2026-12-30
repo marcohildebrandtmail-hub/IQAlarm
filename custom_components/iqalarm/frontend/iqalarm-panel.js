@@ -1,18 +1,18 @@
-import { NAV_CSS, renderAppSwitch } from "./iqalarm-navigation.js?v=2.24.2";
-import {sensorTypeField, sensorTypeChoices, setSensorType, sensorListGroup, isSensorInput, suggestedSensorType, createSensor, SENSOR_TYPES} from "./sensor-types.js?v=2.24.2";
-import {insideRoomChoices, outsideInsideControls, outsideInsideSVG, renderOutsideInside, setOutsideInside} from "./outside-inside.js?v=2.24.2";
-import {openRobotDialog, readRobotForm, renderCoverage, updateRobotStatuses} from "./robots.js?v=2.24.2";
-import {TOPOLOGY_CSS, connectionEditor, imageControls, roomConnections, setRoomConnection} from "./floorplan-topology.js?v=2.24.2";
-import {SUBZONE_EDITOR_CSS, SUBZONE_VIEW_CSS, evaluateRoomZones, roomZoneEditor, roomZoneEditorSVG, roomZoneLiveSVG} from "./floorplan-subzones.js?v=2.24.2";
-import {DISARMED_MOTION_COLOR, mixHex, sensorMotionVisual} from "./floorplan-motion.js?v=2.24.2";
-import {LIVE_VIEW_CSS, patchHTML, patchNode, statusRings, triggerRows, recognitionDisplayData, displayedLevel} from "./live-view.js?v=2.24.2";
-import {RULE_SOURCES_CSS, updateRuleSources} from "./rule-sources.js?v=2.24.2";
-import {bindIconFields, iconField, MDI_ICON, roomSymbol, sensorSymbol, symbolHTML} from "./display-icons.js?v=2.24.2";
-import {DraftJournal} from "./floorplan-drafts.js?v=2.24.2";
-import {renderBackup,renderLevels, renderProfiles, renderConfirmationContext, openRuleDialog, readRuleForm, readAutomaticDetection, readPersonDetection, readAlarmEscalation} from "./level-configuration.js?v=2.24.2";
-import "./window-assistant.js?v=2.24.2";
-import {alignPlanZones, buildGraphicZones, graphicViewBox, hasRoomReference, mergePolygons, orthogonalizePolygon, randomId, resolveRoom, roomGroups, roomVisualCenter} from "./floorplan-rooms.js?v=2.24.2";
-/* IQAlarm 2.24.2 · native ES module · no CDN, framework or build required. */
+import { NAV_CSS, renderAppSwitch } from "./iqalarm-navigation.js?v=2.24.3";
+import {sensorTypeField, sensorTypeChoices, setSensorType, sensorListGroup, isSensorInput, suggestedSensorType, createSensor, SENSOR_TYPES} from "./sensor-types.js?v=2.24.3";
+import {insideRoomChoices, outsideInsideControls, outsideInsideSVG, renderOutsideInside, setOutsideInside} from "./outside-inside.js?v=2.24.3";
+import {openRobotDialog, readRobotForm, renderCoverage, updateRobotStatuses} from "./robots.js?v=2.24.3";
+import {TOPOLOGY_CSS, connectionEditor, imageControls, roomConnections, setRoomConnection} from "./floorplan-topology.js?v=2.24.3";
+import {SUBZONE_EDITOR_CSS, SUBZONE_VIEW_CSS, evaluateRoomZones, roomZoneEditor, roomZoneEditorSVG, roomZoneLiveSVG} from "./floorplan-subzones.js?v=2.24.3";
+import {DISARMED_MOTION_COLOR, mixHex, sensorMotionVisual} from "./floorplan-motion.js?v=2.24.3";
+import {LIVE_VIEW_CSS, patchHTML, patchNode, statusRings, triggerRows, recognitionDisplayData, displayedLevel} from "./live-view.js?v=2.24.3";
+import {RULE_SOURCES_CSS, updateRuleSources} from "./rule-sources.js?v=2.24.3";
+import {bindIconFields, iconField, MDI_ICON, roomSymbol, sensorSymbol, symbolHTML} from "./display-icons.js?v=2.24.3";
+import {DraftJournal} from "./floorplan-drafts.js?v=2.24.3";
+import {renderBackup,renderLevels, renderProfiles, renderConfirmationContext, openRuleDialog, readRuleForm, readAutomaticDetection, readPersonDetection, readAlarmEscalation} from "./level-configuration.js?v=2.24.3";
+import "./window-assistant.js?v=2.24.3";
+import {alignPlanZones, buildGraphicZones, graphicViewBox, hasRoomReference, mergePolygons, orthogonalizePolygon, randomId, resolveRoom, roomGroups, roomVisualCenter} from "./floorplan-rooms.js?v=2.24.3";
+/* IQAlarm 2.24.3 · native ES module · no CDN, framework or build required. */
 const WINDOW_CSS = `.window-group{padding:18px 0;border-bottom:1px solid var(--divider-color,#dce3ec)}.window-inputs{margin:14px 0 0 24px;padding-left:18px;border-left:2px solid var(--divider-color,#dce3ec)}.window-inputs code{display:block;font-size:10px;overflow-wrap:anywhere;color:var(--secondary-text-color,#64758b)}.information{border-color:color-mix(in srgb,var(--primary-color,#2986bb) 25%,transparent)}.information summary,details.banner summary{cursor:pointer;font-size:13px}.information ha-icon{color:var(--primary-color,#2986bb)}`;
 const RECOGNITION_FADE_SECONDS = 1.5;
 const CATEGORIES={information:"Information",warning:"Warnung",alarm:"Alarm",fault:"Störung",isolated:"Isoliert"};
@@ -62,8 +62,13 @@ ${RULE_SOURCES_CSS}
 ${LIVE_VIEW_CSS}
 ${TOPOLOGY_CSS}
 ${SUBZONE_EDITOR_CSS}
-:host{display:block;height:100%;color:var(--primary-text-color,#182b42);background:var(--primary-background-color,#f3f6fa);font-family:var(--paper-font-body1_-_font-family,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);--iq-accent:var(--primary-color,#087e9b);--iq-muted:var(--secondary-text-color,#64758b);--iq-border:var(--divider-color,#dce3ec);--iq-surface:var(--card-background-color,#fff);--iq-green:#16816a;--iq-amber:#b87808;--iq-red:#d34454;--iq-blue:#2986bb}
-*{box-sizing:border-box}button,input,select,textarea{font:inherit}button{cursor:pointer;overflow-wrap:anywhere;max-width:100%}button:disabled{cursor:not-allowed;opacity:.5}ha-icon{--mdc-icon-size:21px;vertical-align:middle}button ha-icon{pointer-events:none}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--iq-accent);outline-offset:3px}button{border:1px solid var(--iq-border);background:var(--iq-surface);color:inherit;border-radius:10px;padding:10px 15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;transition:background .15s}button:hover{background:color-mix(in srgb,var(--iq-accent) 8%,var(--iq-surface))}button.primary{background:var(--iq-accent);color:var(--text-primary-color,#fff);border-color:var(--iq-accent)}button.danger{color:var(--iq-red)}button.small{padding:6px 10px;min-height:36px;font-size:13px}.icon-button{padding:8px;border:0;background:transparent;min-width:40px}.shell{height:100%;overflow:auto}.top{position:sticky;top:0;z-index:3;background:var(--iq-surface);border-bottom:1px solid var(--iq-border)}
+:host{display:block;min-height:100%;color:var(--primary-text-color,#182b42);background:var(--primary-background-color,#f3f6fa);font-family:var(--paper-font-body1_-_font-family,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);--iq-accent:var(--primary-color,#087e9b);--iq-muted:var(--secondary-text-color,#64758b);--iq-border:var(--divider-color,#dce3ec);--iq-surface:var(--card-background-color,#fff);--iq-green:#16816a;--iq-amber:#b87808;--iq-red:#d34454;--iq-blue:#2986bb}
+*{box-sizing:border-box}button,input,select,textarea{font:inherit}button{cursor:pointer;overflow-wrap:anywhere;max-width:100%}button:disabled{cursor:not-allowed;opacity:.5}ha-icon{--mdc-icon-size:21px;vertical-align:middle}button ha-icon{pointer-events:none}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--iq-accent);outline-offset:3px}button{border:1px solid var(--iq-border);background:var(--iq-surface);color:inherit;border-radius:10px;padding:10px 15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;transition:background .15s}button:hover{background:color-mix(in srgb,var(--iq-accent) 8%,var(--iq-surface))}button.primary{background:var(--iq-accent);color:var(--text-primary-color,#fff);border-color:var(--iq-accent)}button.danger{color:var(--iq-red)}button.small{padding:6px 10px;min-height:36px;font-size:13px}.icon-button{padding:8px;border:0;background:transparent;min-width:40px}.tabs{background:var(--iq-surface);border-bottom:1px solid var(--iq-border)}
+/* The page itself scrolls, not .shell, and it does so behind the phone's
+   status bar. The bar has to stop below that and cover the strip above it. */
+.top{position:sticky;top:var(--safe-area-inset-top,0px);z-index:3;background:var(--iq-surface);border-bottom:1px solid var(--iq-border)}
+.top::before{content:"";position:absolute;inset:auto 0 100%;height:var(--safe-area-inset-top,0px);background:inherit}
+#sensor-search{scroll-margin-top:calc(80px + var(--safe-area-inset-top,0px))}
 .brandmark{flex:none;width:36px;height:40px;background:linear-gradient(145deg,#13b8b0,#076c93);clip-path:polygon(50% 0,93% 16%,88% 64%,74% 84%,50% 100%,26% 84%,12% 64%,7% 16%);display:grid;place-items:center;color:white;font-size:18px;font-weight:800;letter-spacing:-1px}
 .eyebrow{color:var(--iq-muted);font-size:11px;font-weight:650;letter-spacing:1.4px;text-transform:uppercase}.brand-copy{display:grid;gap:2px}
 @container iq-nav (max-width: 999px) {
@@ -159,7 +164,7 @@ class IQAlarmPanel extends HTMLElement {
           <div id="iq-app-switch" class="iq-app-switch" role="navigation" aria-label="IQ-Apps"></div>
           <div class="ha-nav-end connection" role="status"><span class="dot off"></span><span id="connection-text">Verbinde …</span></div>
         </div>
-        <nav aria-label="IQAlarm Bereiche" role="tablist"></nav></header><main id="main"><div class="loading">IQAlarm wird verbunden …</div></main><div class="footer-note">IQAlarm · Lokal. Räumlich. Korrelierend.</div></div><dialog id="editor" aria-labelledby="dialog-title"></dialog><div id="toast" role="status" aria-live="polite"></div>`;
+      </header><div class="tabs"><nav aria-label="IQAlarm Bereiche" role="tablist"></nav></div><main id="main"><div class="loading">IQAlarm wird verbunden …</div></main><div class="footer-note">IQAlarm · Lokal. Räumlich. Korrelierend.</div></div><dialog id="editor" aria-labelledby="dialog-title"></dialog><div id="toast" role="status" aria-live="polite"></div>`;
     this.shadowRoot.getElementById("editor").addEventListener("close",()=>this.shadowRoot.querySelector("iqalarm-window-assistant")?.stop());
     this.shadowRoot.addEventListener("click", e => this._click(e));
     this.shadowRoot.addEventListener("click", e => this._planClick(e));
