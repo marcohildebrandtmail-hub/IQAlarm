@@ -1,5 +1,10 @@
 # IQAlarm
 
+### Version 2.24.2 · Stabile Navigation zwischen den IQ-Apps
+
+Die Tasten **Home**, **Licht** und **Alarm** bleiben auch beim Laden an
+derselben Stelle. Dazu passen IQHome 0.6.2 und IQLight 0.50.1.
+
 ### Version 2.24.1 · Lichtanzeige pro Leuchte
 
 Der Grundriss übernimmt den in IQLight gewählten Anzeigeraum jeder Leuchte.
